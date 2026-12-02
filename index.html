@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=9" />
+  <link rel="stylesheet" href="./styles.css?v=10" />
 </head>
 <body>
   <div class="app-shell">
@@ -101,7 +101,10 @@
         <!-- Daily Prayer Card -->
         <article class="prayer-card" id="today-prayer-card">
           <div class="prayer-card-meta">
-            <span class="prayer-tag" id="today-prayer-tag">Daily</span>
+            <div class="prayer-item-title-row">
+              <span class="prayer-tag" id="today-prayer-tag">Daily</span>
+              <span class="assigned-pill" id="today-prayer-assigned" hidden></span>
+            </div>
             <div class="prayer-switcher" id="prayer-switcher">
               <button class="icon-btn icon-btn-sm" id="btn-prev-prayer" type="button" title="Previous prayer" aria-label="Previous prayer">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
@@ -141,6 +144,7 @@
             <div class="mantra-label-group">
               <span class="mantra-kicker">Daily Micro-Prayer</span>
               <span class="prayer-badge is-tag" id="mantra-tag">Grounding</span>
+              <span class="assigned-pill" id="mantra-assigned" hidden></span>
             </div>
             <div class="mantra-top-actions">
               <button class="icon-btn icon-btn-sm" id="btn-shuffle-mantra" type="button" title="Shuffle micro-prayer" aria-label="Shuffle micro-prayer">
@@ -278,7 +282,10 @@
   <div class="quiet-overlay" id="quiet-overlay" hidden aria-modal="true" role="dialog" aria-label="Quiet reading mode">
     <button class="quiet-exit" id="btn-quiet-exit" type="button" aria-label="Exit quiet mode">Exit Quiet Mode</button>
     <div class="quiet-container">
-      <p class="quiet-tag" id="quiet-tag"></p>
+      <div class="prayer-item-title-row" style="margin-bottom: 12px;">
+        <p class="quiet-tag" id="quiet-tag" style="margin: 0;"></p>
+        <span class="assigned-pill" id="quiet-assigned" hidden></span>
+      </div>
       <h1 class="quiet-title" id="quiet-title"></h1>
       <div class="quiet-body" id="quiet-body"></div>
       <div class="quiet-footer">
@@ -303,9 +310,15 @@
           <label for="input-prayer-title">Title</label>
           <input type="text" id="input-prayer-title" class="text-input" placeholder="e.g., Morning Grounding" required maxlength="100" />
         </div>
-        <div class="field">
-          <label for="input-prayer-tag">Intention / Tag <span class="field-hint">(optional)</span></label>
-          <input type="text" id="input-prayer-tag" class="text-input" placeholder="e.g., Devotion, Grounding, Discipline, Evening" maxlength="32" />
+        <div class="field-row">
+          <div class="field">
+            <label for="input-prayer-tag">Intention / Tag <span class="field-hint">(optional)</span></label>
+            <input type="text" id="input-prayer-tag" class="text-input" placeholder="e.g., Devotion, Grounding, Discipline" maxlength="32" />
+          </div>
+          <div class="field">
+            <label for="input-prayer-assigned">Assigned by <span class="field-hint">(optional)</span></label>
+            <input type="text" id="input-prayer-assigned" class="text-input" placeholder="e.g., Sir, Master, Pastor Jay" maxlength="60" />
+          </div>
         </div>
         <div class="field">
           <label for="input-prayer-body">Prayer</label>
@@ -345,7 +358,11 @@
             <input type="text" id="input-affirmation-tag" class="text-input" placeholder="e.g., Discipline, Focus" maxlength="28" />
           </div>
           <div class="field">
-            <label for="input-affirmation-reps">Mantra Repetitions</label>
+            <label for="input-affirmation-assigned">Assigned by <span class="field-hint">(optional)</span></label>
+            <input type="text" id="input-affirmation-assigned" class="text-input" placeholder="e.g., Sir, Master" maxlength="60" />
+          </div>
+          <div class="field" style="max-width: 110px;">
+            <label for="input-affirmation-reps">Reps</label>
             <input type="number" id="input-affirmation-reps" class="text-input" min="1" max="99" value="5" required />
           </div>
         </div>
@@ -398,9 +415,15 @@
           <label for="input-confession-body">What are you carrying?</label>
           <textarea id="input-confession-body" class="text-input prayer-textarea" rows="6" placeholder="Write honestly to get it off your chest..." required></textarea>
         </div>
-        <div class="field">
-          <label for="input-confession-penance">Penance / Resolution <span class="field-hint">(optional task or commitment)</span></label>
-          <input type="text" id="input-confession-penance" class="text-input" placeholder="e.g., Write 20 lines, early bedtime, apologize directly..." maxlength="160" />
+        <div class="field-row">
+          <div class="field">
+            <label for="input-confession-penance">Penance / Resolution <span class="field-hint">(optional)</span></label>
+            <input type="text" id="input-confession-penance" class="text-input" placeholder="e.g., Write 20 lines, early bedtime..." maxlength="160" />
+          </div>
+          <div class="field" style="max-width: 190px;">
+            <label for="input-confession-assigned">Assigned by <span class="field-hint">(optional)</span></label>
+            <input type="text" id="input-confession-assigned" class="text-input" placeholder="e.g., Sir, Master" maxlength="60" />
+          </div>
         </div>
         <div class="modal-actions">
           <button class="danger-text-btn" id="btn-delete-confession" type="button" hidden>Delete</button>
@@ -553,7 +576,7 @@
           <div class="about-brand">
             <img src="./icon.svg" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">The Boibible v2.9</div>
+              <div class="setting-label">The Boibible v2.10</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -609,6 +632,7 @@
         <div class="prayer-item-title-row">
           <span class="prayer-tag" id="shared-preview-kicker">Shared Prayer</span>
           <span class="prayer-badge is-tag" id="shared-preview-tag" hidden></span>
+          <span class="assigned-pill" id="shared-preview-assigned" hidden></span>
         </div>
         <button class="icon-btn icon-btn-sm" id="btn-close-shared-preview" type="button" aria-label="Close">✕</button>
       </div>
@@ -632,7 +656,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=9"></script>
-  <script src="./app.js?v=9"></script>
+  <script src="./base-content.js?v=10"></script>
+  <script src="./app.js?v=10"></script>
 </body>
 </html>

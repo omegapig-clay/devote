@@ -1019,6 +1019,18 @@ code {
   border-color: rgba(56, 189, 248, 0.4);
 }
 
+.assigned-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--ink-secondary);
+  background: rgba(148, 163, 184, 0.12);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
 .prayer-item-preview {
   margin: 0 0 14px;
   font-family: var(--font-serif);

@@ -1,6 +1,7 @@
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
   const LEGACY_STORAGE_KEY = 'selah_prayer_app_v1';
+  const SHARE_API_URL = 'https://boibible-share.troubull91.workers.dev';
 
   const BASE = window.BOIBIBLE_BASE || { version: 1, prayers: [], affirmations: [] };
 
@@ -410,6 +411,13 @@
       quietBtn.hidden = false;
 
       document.getElementById('today-prayer-tag').textContent = prayer.tag || 'Daily Prayer';
+      const todayAssigned = document.getElementById('today-prayer-assigned');
+      if (prayer.assignedBy) {
+        todayAssigned.textContent = `Assigned by ${prayer.assignedBy}`;
+        todayAssigned.hidden = false;
+      } else {
+        todayAssigned.hidden = true;
+      }
       document.getElementById('today-prayer-title').textContent = prayer.title;
       document.getElementById('today-prayer-body').textContent = prayer.body;
 
@@ -418,6 +426,13 @@
       document.getElementById('today-prayer-counter').textContent = `${index + 1} of ${total}`;
 
       document.getElementById('quiet-tag').textContent = prayer.tag || 'Daily Prayer';
+      const quietAssigned = document.getElementById('quiet-assigned');
+      if (prayer.assignedBy) {
+        quietAssigned.textContent = `Assigned by ${prayer.assignedBy}`;
+        quietAssigned.hidden = false;
+      } else {
+        quietAssigned.hidden = true;
+      }
       document.getElementById('quiet-title').textContent = prayer.title;
       document.getElementById('quiet-body').textContent = prayer.body;
     }
@@ -473,6 +488,13 @@
 
     card.classList.toggle('is-complete', isComplete);
     document.getElementById('mantra-tag').textContent = mantra.tag || 'Affirmation';
+    const mantraAssigned = document.getElementById('mantra-assigned');
+    if (mantra.assignedBy) {
+      mantraAssigned.textContent = `Assigned by ${mantra.assignedBy}`;
+      mantraAssigned.hidden = false;
+    } else {
+      mantraAssigned.hidden = true;
+    }
     document.getElementById('mantra-text').textContent = `“${mantra.text}”`;
     document.getElementById('mantra-count').textContent = `${count} / ${target}`;
     document.getElementById('mantra-hint').textContent = isComplete
@@ -567,6 +589,7 @@
 
       const badges = [];
       if (prayer.tag) badges.push(`<span class="prayer-badge is-tag">${escapeHtml(prayer.tag)}</span>`);
+      if (prayer.assignedBy) badges.push(`<span class="assigned-pill">Assigned by ${escapeHtml(prayer.assignedBy)}</span>`);
       if (prayer.isPlaceholder) badges.push(`<span class="prayer-badge">Placeholder</span>`);
       else if (prayer.isBase) badges.push(`<span class="prayer-badge">Base</span>`);
       if (prayer.active === false) badges.push(`<span class="prayer-badge">Paused</span>`);
@@ -644,6 +667,7 @@
 
       const badges = [];
       if (aff.tag) badges.push(`<span class="prayer-badge is-tag">${escapeHtml(aff.tag)}</span>`);
+      if (aff.assignedBy) badges.push(`<span class="assigned-pill">Assigned by ${escapeHtml(aff.assignedBy)}</span>`);
       badges.push(`<span class="prayer-badge">${aff.targetReps || 5}× mantra</span>`);
       if (aff.isPlaceholder) badges.push(`<span class="prayer-badge">Placeholder</span>`);
       if (aff.active === false) badges.push(`<span class="prayer-badge">Paused</span>`);
@@ -720,13 +744,18 @@
       const statusClass =
         conf.status === 'resolved' ? 'is-resolved' : conf.status === 'confessed' ? 'is-confessed' : 'is-carried';
 
+      const penanceBy = conf.assignedBy ? ` (${escapeHtml(conf.assignedBy)})` : '';
       const penanceHtml = conf.penance
         ? `
           <label class="penance-box ${conf.penanceDone ? 'is-completed' : ''} discreet-target">
             <input type="checkbox" data-action="toggle-penance" ${conf.penanceDone ? 'checked' : ''} />
-            <span class="penance-label"><strong>Penance / Resolution:</strong> ${escapeHtml(conf.penance)}</span>
+            <span class="penance-label"><strong>Penance / Resolution${penanceBy}:</strong> ${escapeHtml(conf.penance)}</span>
           </label>
         `
+        : '';
+
+      const confAssignedBadge = !conf.penance && conf.assignedBy
+        ? `<span class="assigned-pill">Assigned by ${escapeHtml(conf.assignedBy)}</span>`
         : '';
 
       card.innerHTML = `
@@ -734,6 +763,7 @@
           <div class="prayer-item-title-row">
             <span class="prayer-badge is-tag">${escapeHtml(conf.category || 'Confession')}</span>
             <span class="prayer-badge ${statusClass}">${statusLabel}</span>
+            ${confAssignedBadge}
           </div>
           <span class="confession-time">${escapeHtml(formatTimestamp(conf.createdAt))}</span>
         </div>
@@ -997,7 +1027,10 @@
       conf.body
     ];
     if (conf.penance) {
-      lines.push(`Penance / Resolution: ${conf.penance}${conf.penanceDone ? ' (Done)' : ''}`);
+      const by = conf.assignedBy ? ` (${conf.assignedBy})` : '';
+      lines.push(`Penance / Resolution${by}: ${conf.penance}${conf.penanceDone ? ' (Done)' : ''}`);
+    } else if (conf.assignedBy) {
+      lines.push(`Assigned by: ${conf.assignedBy}`);
     }
     return lines.join('\n');
   }
@@ -1090,22 +1123,62 @@
     return Boolean(baseMatch && baseMatch.text === aff.text);
   }
 
+  async function createShortShareId(payload) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4500);
+      const res = await fetch(`${SHARE_API_URL}/share`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data && typeof data.id === 'string' ? data.id : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function buildPrayerImportUrl(prayer) {
     const baseUrl = getCleanAppUrl();
-    if (isUneditedBasePrayer(prayer)) {
+    if (isUneditedBasePrayer(prayer) && !prayer.assignedBy) {
       return `${baseUrl}#bp=${encodeURIComponent(prayer.id)}`;
     }
-    const compact = JSON.stringify([prayer.title, prayer.tag || '', prayer.body]);
+    const shortId = await createShortShareId({
+      kind: 'prayer',
+      title: prayer.title,
+      tag: prayer.tag || '',
+      assignedBy: prayer.assignedBy || '',
+      body: prayer.body
+    });
+    if (shortId) {
+      return `${baseUrl}#s=${shortId}`;
+    }
+    const compact = JSON.stringify([prayer.title, prayer.tag || '', prayer.body, prayer.assignedBy || '']);
     const compressed = await compressToBase64Url(compact).catch(() => null);
     return compressed ? `${baseUrl}#zp=${compressed}` : `${baseUrl}#share=${encodeBase64Url(JSON.stringify({ t: prayer.title, g: prayer.tag || '', b: prayer.body }))}`;
   }
 
   async function buildAffirmationImportUrl(aff) {
     const baseUrl = getCleanAppUrl();
-    if (isUneditedBaseAffirmation(aff)) {
+    if (isUneditedBaseAffirmation(aff) && !aff.assignedBy) {
       return `${baseUrl}#ba=${encodeURIComponent(aff.id)}`;
     }
-    const compact = JSON.stringify([aff.text, aff.tag || '', aff.targetReps || 5]);
+    const shortId = await createShortShareId({
+      kind: 'micro',
+      title: '',
+      tag: aff.tag || '',
+      assignedBy: aff.assignedBy || '',
+      body: aff.text,
+      targetReps: aff.targetReps || 5
+    });
+    if (shortId) {
+      return `${baseUrl}#s=${shortId}`;
+    }
+    const compact = JSON.stringify([aff.text, aff.tag || '', aff.targetReps || 5, aff.assignedBy || '']);
     const compressed = await compressToBase64Url(compact).catch(() => null);
     return compressed ? `${baseUrl}#za=${compressed}` : `${baseUrl}#za0=${encodeBase64Url(compact)}`;
   }
@@ -1163,6 +1236,14 @@
       tagEl.hidden = true;
     }
 
+    const assignedEl = document.getElementById('shared-preview-assigned');
+    if (pendingSharedPrayer.assignedBy) {
+      assignedEl.textContent = `Assigned by ${pendingSharedPrayer.assignedBy}`;
+      assignedEl.hidden = false;
+    } else {
+      assignedEl.hidden = true;
+    }
+
     const headingEl = document.getElementById('shared-preview-heading');
     headingEl.textContent = isMicro ? 'Daily Micro-Prayer' : pendingSharedPrayer.title;
     headingEl.hidden = isMicro;
@@ -1180,7 +1261,27 @@
     const hash = window.location.hash || '';
     if (!hash) return;
     try {
-      if (hash.startsWith('#bp=') || hash.startsWith('#b=')) {
+      if (hash.startsWith('#s=')) {
+        const id = hash.slice('#s='.length).replace(/[^a-z0-9]/gi, '').toLowerCase();
+        if (id) {
+          const res = await fetch(`${SHARE_API_URL}/share/${id}`);
+          if (res.ok) {
+            const data = await res.json();
+            if (data && typeof data.body === 'string') {
+              pendingSharedPrayer = {
+                kind: data.kind === 'micro' ? 'micro' : 'prayer',
+                title: typeof data.title === 'string' ? data.title.slice(0, 120) : '',
+                tag: typeof data.tag === 'string' ? data.tag.slice(0, 40) : '',
+                assignedBy: typeof data.assignedBy === 'string' ? data.assignedBy.slice(0, 60) : '',
+                body: data.body.slice(0, 5000),
+                targetReps: Math.max(1, Math.min(99, Number(data.targetReps) || 5))
+              };
+            }
+          } else {
+            showToast('That shared link has expired or could not be found.');
+          }
+        }
+      } else if (hash.startsWith('#bp=') || hash.startsWith('#b=')) {
         const prefix = hash.startsWith('#bp=') ? '#bp=' : '#b=';
         const id = decodeURIComponent(hash.slice(prefix.length));
         const bp = (BASE.prayers || []).find((p) => p.id === id);
@@ -1252,6 +1353,7 @@
         id: generateId('aff'),
         text: pendingSharedPrayer.body,
         tag: pendingSharedPrayer.tag,
+        assignedBy: pendingSharedPrayer.assignedBy || '',
         targetReps: pendingSharedPrayer.targetReps || 5,
         active,
         isBase: false,
@@ -1264,6 +1366,7 @@
         id: generateId('p'),
         title: pendingSharedPrayer.title,
         tag: pendingSharedPrayer.tag,
+        assignedBy: pendingSharedPrayer.assignedBy || '',
         body: pendingSharedPrayer.body,
         active,
         isBase: false,
@@ -1414,6 +1517,7 @@
     document.getElementById('edit-prayer-id').value = prayer ? prayer.id : '';
     document.getElementById('input-prayer-title').value = prayer ? prayer.title : '';
     document.getElementById('input-prayer-tag').value = prayer ? (prayer.tag || '') : '';
+    document.getElementById('input-prayer-assigned').value = prayer ? (prayer.assignedBy || '') : '';
     document.getElementById('input-prayer-body').value = prayer ? prayer.body : '';
     document.getElementById('input-prayer-active').checked = prayer ? prayer.active !== false : true;
     document.getElementById('prayer-modal-title').textContent = prayer ? 'Edit Prayer' : 'New Prayer';
@@ -1427,6 +1531,7 @@
     const id = document.getElementById('edit-prayer-id').value;
     const title = document.getElementById('input-prayer-title').value.trim();
     const tag = document.getElementById('input-prayer-tag').value.trim();
+    const assignedBy = document.getElementById('input-prayer-assigned').value.trim();
     const body = document.getElementById('input-prayer-body').value.trim();
     const active = document.getElementById('input-prayer-active').checked;
     if (!title || !body) return;
@@ -1438,6 +1543,7 @@
           ...state.prayers[idx],
           title,
           tag,
+          assignedBy,
           body,
           active,
           isPlaceholder: false,
@@ -1449,6 +1555,7 @@
         id: generateId('p'),
         title,
         tag,
+        assignedBy,
         body,
         active,
         isBase: false,
@@ -1482,6 +1589,7 @@
     document.getElementById('edit-affirmation-id').value = aff ? aff.id : '';
     document.getElementById('input-affirmation-text').value = aff ? aff.text : '';
     document.getElementById('input-affirmation-tag').value = aff ? (aff.tag || '') : '';
+    document.getElementById('input-affirmation-assigned').value = aff ? (aff.assignedBy || '') : '';
     document.getElementById('input-affirmation-reps').value = aff ? (aff.targetReps || 5) : 5;
     document.getElementById('input-affirmation-active').checked = aff ? aff.active !== false : true;
     document.getElementById('affirmation-modal-title').textContent = aff ? 'Edit Micro-Prayer' : 'New Micro-Prayer';
@@ -1495,6 +1603,7 @@
     const id = document.getElementById('edit-affirmation-id').value;
     const text = document.getElementById('input-affirmation-text').value.trim();
     const tag = document.getElementById('input-affirmation-tag').value.trim();
+    const assignedBy = document.getElementById('input-affirmation-assigned').value.trim();
     const targetReps = Math.max(1, Math.min(99, parseInt(document.getElementById('input-affirmation-reps').value, 10) || 5));
     const active = document.getElementById('input-affirmation-active').checked;
     if (!text) return;
@@ -1506,6 +1615,7 @@
           ...state.affirmations[idx],
           text,
           tag,
+          assignedBy,
           targetReps,
           active,
           isPlaceholder: false,
@@ -1517,6 +1627,7 @@
         id: generateId('aff'),
         text,
         tag,
+        assignedBy,
         targetReps,
         active,
         isBase: false,
@@ -1552,6 +1663,7 @@
     document.getElementById('input-confession-status').value = conf ? (conf.status || 'carried') : 'carried';
     document.getElementById('input-confession-body').value = conf ? conf.body : '';
     document.getElementById('input-confession-penance').value = conf ? (conf.penance || '') : '';
+    document.getElementById('input-confession-assigned').value = conf ? (conf.assignedBy || '') : '';
     document.getElementById('confession-modal-title').textContent = conf ? 'Edit Confession' : 'New Confession';
     document.getElementById('btn-delete-confession').hidden = !conf;
     document.getElementById('confession-modal').hidden = false;
@@ -1565,6 +1677,7 @@
     const status = document.getElementById('input-confession-status').value;
     const body = document.getElementById('input-confession-body').value.trim();
     const penance = document.getElementById('input-confession-penance').value.trim();
+    const assignedBy = document.getElementById('input-confession-assigned').value.trim();
     if (!body) return;
 
     if (id) {
@@ -1576,6 +1689,7 @@
           status,
           body,
           penance,
+          assignedBy,
           updatedAt: Date.now()
         };
       }
@@ -1586,6 +1700,7 @@
         status,
         body,
         penance,
+        assignedBy,
         penanceDone: status === 'resolved',
         createdAt: Date.now(),
         updatedAt: Date.now()
