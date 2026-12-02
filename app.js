@@ -701,6 +701,7 @@
             ` : ''}
           </div>
           <div class="prayer-item-buttons">
+            <button class="text-btn" data-action="card" type="button">Card</button>
             <button class="text-btn" data-action="share" type="button">Share</button>
             <button class="text-btn" data-action="read" type="button">Read now</button>
             <button class="ghost-btn btn-sm" data-action="edit" type="button">Edit</button>
@@ -708,6 +709,7 @@
         </div>
       `;
 
+      card.querySelector('[data-action="card"]').addEventListener('click', () => sharePrayerOrVerseCard(prayer, 'prayer'));
       card.querySelector('[data-action="share"]').addEventListener('click', () => sharePrayerText(prayer));
       card.querySelector('[data-action="edit"]').addEventListener('click', () => openPrayerModal(prayer));
       card.querySelector('[data-action="read"]').addEventListener('click', () => {
@@ -778,12 +780,14 @@
             ` : ''}
           </div>
           <div class="prayer-item-buttons">
+            <button class="text-btn" data-action="card" type="button">Card</button>
             <button class="text-btn" data-action="share" type="button">Share</button>
             <button class="ghost-btn btn-sm" data-action="edit" type="button">Edit</button>
           </div>
         </div>
       `;
 
+      card.querySelector('[data-action="card"]').addEventListener('click', () => sharePrayerOrVerseCard(aff, 'micro'));
       card.querySelector('[data-action="share"]').addEventListener('click', () => {
         shareAffirmationText(aff);
       });
@@ -1534,6 +1538,23 @@
     }
   }
 
+  function getDayConfessionStats(dateKey) {
+    let logged = 0;
+    let penancesCompleted = 0;
+    (state.confessions || []).forEach((c) => {
+      if (c.createdAt && getTodayKey(new Date(c.createdAt)) === dateKey) {
+        logged++;
+      }
+      if (c.penance && (c.penanceDone || c.status === 'resolved')) {
+        const doneTs = c.resolvedAt || c.updatedAt || c.createdAt;
+        if (doneTs && getTodayKey(new Date(doneTs)) === dateKey) {
+          penancesCompleted++;
+        }
+      }
+    });
+    return { logged, penancesCompleted };
+  }
+
   function renderJournal() {
     const listEl = document.getElementById('journal-list');
     listEl.innerHTML = '';
@@ -1542,15 +1563,26 @@
       ...Object.keys(state.checkins || {}),
       ...Object.keys(state.mantraProgress || {})
     ]);
+    (state.confessions || []).forEach((c) => {
+      if (c.createdAt) allKeys.add(getTodayKey(new Date(c.createdAt)));
+      if (c.resolvedAt) allKeys.add(getTodayKey(new Date(c.resolvedAt)));
+    });
 
     const entries = Array.from(allKeys)
       .map((key) => ({
         key,
         entry: state.checkins[key] || {},
-        verseStats: getDayVerseStats(key)
+        verseStats: getDayVerseStats(key),
+        confStats: getDayConfessionStats(key)
       }))
-      .filter(({ entry, verseStats }) =>
-        Boolean(entry.checked || (entry.note && entry.note.trim()) || verseStats.totalReps > 0)
+      .filter(({ entry, verseStats, confStats }) =>
+        Boolean(
+          entry.checked ||
+          (entry.note && entry.note.trim()) ||
+          verseStats.totalReps > 0 ||
+          confStats.logged > 0 ||
+          confStats.penancesCompleted > 0
+        )
       )
       .sort((a, b) => (a.key < b.key ? 1 : -1));
 
@@ -1558,13 +1590,13 @@
       listEl.innerHTML = `
         <div class="empty-card">
           <h2>No reflections yet</h2>
-          <p>When you mark a prayer as read, repeat verses, or jot down a daily note, it will be kept here.</p>
+          <p>When you mark a prayer as read, repeat verses, log a confession, or jot down a daily note, it will be kept here.</p>
         </div>
       `;
       return;
     }
 
-    entries.forEach(({ key, entry, verseStats }) => {
+    entries.forEach(({ key, entry, verseStats, confStats }) => {
       const card = document.createElement('article');
       card.className = 'journal-entry';
       const hasNote = Boolean(entry.note && entry.note.trim());
@@ -1575,6 +1607,12 @@
       if (verseStats.totalReps > 0) {
         const compText = verseStats.versesCompleted > 0 ? ` (${verseStats.versesCompleted} done)` : '';
         badges.push(`<span class="prayer-badge is-tag">✓ ${verseStats.totalReps} verse rep${verseStats.totalReps === 1 ? '' : 's'}${compText}</span>`);
+      }
+      if (confStats.logged > 0) {
+        badges.push(`<span class="prayer-badge">${confStats.logged} confession${confStats.logged === 1 ? '' : 's'}</span>`);
+      }
+      if (confStats.penancesCompleted > 0) {
+        badges.push(`<span class="prayer-badge is-resolved">✓ ${confStats.penancesCompleted} penance done</span>`);
       }
 
       card.innerHTML = `
@@ -1974,6 +2012,295 @@
     } catch {
       prompt('Copy to share:', clipboardText);
       return true;
+    }
+  }
+
+  async function renderPrayerOrVerseCardBlob(item, kind) {
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready.catch(() => {});
+    }
+
+    const theme = normalizeTheme(state.settings.theme);
+    const isPublic = Boolean(state.settings.publicReading);
+    const palettes = {
+      cobalt: {
+        bg: '#090B10',
+        glow: 'rgba(37, 99, 235, 0.24)',
+        surface: '#111520',
+        inset: '#0C1018',
+        border: 'rgba(59, 130, 246, 0.28)',
+        borderStrong: 'rgba(56, 189, 248, 0.5)',
+        ink: '#ECF2FA',
+        secondary: '#94A3B8',
+        muted: '#64748B',
+        accent: '#38BDF8',
+        stitch: null
+      },
+      blackout: {
+        bg: '#000000',
+        glow: 'rgba(37, 99, 235, 0.16)',
+        surface: '#0A0D14',
+        inset: '#05070B',
+        border: 'rgba(59, 130, 246, 0.3)',
+        borderStrong: 'rgba(56, 189, 248, 0.5)',
+        ink: '#ECF2FA',
+        secondary: '#94A3B8',
+        muted: '#64748B',
+        accent: '#38BDF8',
+        stitch: null
+      },
+      leather: {
+        bg: '#120D0A',
+        glow: 'rgba(200, 155, 84, 0.22)',
+        surface: '#1C1410',
+        inset: '#150F0B',
+        border: 'rgba(200, 155, 84, 0.3)',
+        borderStrong: 'rgba(229, 194, 122, 0.58)',
+        ink: '#F4ECE1',
+        secondary: '#BCA995',
+        muted: '#847261',
+        accent: '#E5C27A',
+        stitch: 'rgba(200, 155, 84, 0.25)'
+      }
+    };
+    const p = palettes[theme] || palettes.cobalt;
+    const isMicro = kind === 'micro';
+
+    const W = 1080;
+    const pad = 64;
+    const cardX = pad;
+    const cardW = W - pad * 2;
+    const innerPad = 52;
+    const textMaxW = cardW - innerPad * 2;
+
+    const titleText = isMicro ? '' : displayPublic(item.title || 'Prayer');
+    const bodyText = displayPublic(isMicro ? `“${item.text}”` : item.body);
+    const tagText = (item.tag || (isMicro ? 'VERSE' : 'PRAYER')).toUpperCase();
+    const assignedText = item.assignedBy ? `ASSIGNED BY ${displayPublic(item.assignedBy).toUpperCase()}` : '';
+
+    // Dynamically adjust prayer font size for very long prayers so 100% fits cleanly
+    const measureCanvas = document.createElement('canvas');
+    const mCtx = measureCanvas.getContext('2d');
+    let bodyFontSize = isMicro ? 44 : 30;
+    let bodyLineH = isMicro ? 64 : 46;
+    if (!isMicro && bodyText.length > 1400) {
+      bodyFontSize = 26;
+      bodyLineH = 40;
+    }
+
+    mCtx.font = isMicro
+      ? `italic 500 ${bodyFontSize}px "Source Serif 4", Georgia, serif`
+      : `500 ${bodyFontSize}px "Source Serif 4", Georgia, serif`;
+    const bodyLines = wrapCanvasText(mCtx, bodyText, isMicro ? textMaxW - 56 : textMaxW);
+
+    let titleLines = [];
+    if (!isMicro) {
+      mCtx.font = '400 52px "DM Serif Display", Georgia, serif';
+      titleLines = wrapCanvasText(mCtx, titleText, textMaxW);
+    }
+
+    const headerH = 84;
+    const pillsH = 52;
+    const titleH = titleLines.length > 0 ? titleLines.length * 62 + 24 : 0;
+    const bodyBlockH = isMicro
+      ? 48 + bodyLines.length * bodyLineH + 48
+      : bodyLines.length * bodyLineH + 16;
+    const footerH = 70;
+    const contentH = headerH + 22 + pillsH + 22 + titleH + bodyBlockH + 34 + footerH;
+    const H = pad * 2 + innerPad * 2 + contentH;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = p.bg;
+    ctx.fillRect(0, 0, W, H);
+    const grad = ctx.createRadialGradient(W / 2, 0, 40, W / 2, 0, W * 0.72);
+    grad.addColorStop(0, p.glow);
+    grad.addColorStop(1, 'transparent');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    const cardY = pad;
+    const cardH = H - pad * 2;
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 16);
+    ctx.fillStyle = p.surface;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = p.border;
+    ctx.stroke();
+
+    if (p.stitch) {
+      ctx.save();
+      drawRoundedRect(ctx, cardX + 14, cardY + 14, cardW - 28, cardH - 28, 10);
+      ctx.setLineDash([8, 8]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = p.stitch;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const shimmer = ctx.createLinearGradient(cardX + 40, 0, cardX + cardW - 40, 0);
+    shimmer.addColorStop(0, 'transparent');
+    shimmer.addColorStop(0.5, p.accent);
+    shimmer.addColorStop(1, 'transparent');
+    ctx.fillStyle = shimmer;
+    ctx.fillRect(cardX + 40, cardY, cardW - 80, 2);
+
+    let y = cardY + innerPad;
+    const leftX = cardX + innerPad;
+    const rightX = cardX + cardW - innerPad;
+
+    let brandOffsetX = leftX;
+    if (!isPublic) {
+      const iconImg = await loadImageSafe('./icon.svg?v=28');
+      if (iconImg) {
+        ctx.drawImage(iconImg, leftX, y, 50, 50);
+        brandOffsetX = leftX + 66;
+      }
+    }
+
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = p.ink;
+    ctx.font = '400 38px "DM Serif Display", Georgia, serif';
+    ctx.fillText(isPublic ? 'Daily Devotions' : 'The Boibible', brandOffsetX, y + 4);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = p.muted;
+    ctx.font = '600 18px "Inter", sans-serif';
+    ctx.fillText(isMicro ? 'DAILY VERSE' : 'DAILY PRAYER', rightX, y + 18);
+    ctx.textAlign = 'left';
+
+    y += headerH + 22;
+
+    // Pills row
+    const pills = [{ text: tagText, accent: true }];
+    if (assignedText) pills.push({ text: assignedText, accent: false });
+    if (isMicro) pills.push({ text: `${item.targetReps || 5}× REPS`, accent: false });
+
+    let px = leftX;
+    ctx.font = '600 17px "Inter", sans-serif';
+    pills.forEach((pill) => {
+      const pw = ctx.measureText(pill.text).width + 30;
+      drawRoundedRect(ctx, px, y + 4, pw, 38, 6);
+      ctx.fillStyle = p.inset;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = pill.accent ? p.borderStrong : p.border;
+      ctx.stroke();
+      ctx.fillStyle = pill.accent ? p.accent : p.secondary;
+      ctx.fillText(pill.text, px + 15, y + 14);
+      px += pw + 12;
+    });
+
+    y += pillsH + 22;
+
+    // Title (for prayers)
+    if (titleLines.length > 0) {
+      ctx.fillStyle = p.ink;
+      ctx.font = '400 52px "DM Serif Display", Georgia, serif';
+      titleLines.forEach((line) => {
+        ctx.fillText(line, leftX, y);
+        y += 62;
+      });
+      y += 24;
+    }
+
+    // Body (framed quote box for Verses, clean editorial flow for Prayers)
+    if (isMicro) {
+      drawRoundedRect(ctx, leftX, y, textMaxW, bodyBlockH, 10);
+      ctx.fillStyle = p.inset;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = p.border;
+      ctx.stroke();
+
+      ctx.fillStyle = p.ink;
+      ctx.font = `italic 500 ${bodyFontSize}px "Source Serif 4", Georgia, serif`;
+      let by = y + 48;
+      bodyLines.forEach((line) => {
+        if (line) ctx.fillText(line, leftX + 28, by);
+        by += bodyLineH;
+      });
+      y += bodyBlockH;
+    } else {
+      ctx.fillStyle = p.ink;
+      ctx.font = `500 ${bodyFontSize}px "Source Serif 4", Georgia, serif`;
+      bodyLines.forEach((line) => {
+        if (line) ctx.fillText(line, leftX, y);
+        y += bodyLineH;
+      });
+      y += 16;
+    }
+
+    // Footer
+    y += 34;
+    ctx.fillStyle = p.border;
+    ctx.fillRect(leftX, y, textMaxW, 1.5);
+
+    ctx.fillStyle = p.muted;
+    ctx.font = '600 18px "Inter", sans-serif';
+    ctx.fillText(isPublic ? 'DAILY DEVOTIONS' : 'THE BOIBIBLE', leftX, y + 24);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = p.secondary;
+    ctx.font = '500 18px "Inter", sans-serif';
+    ctx.fillText('omegapig-clay.github.io/the-boibible', rightX, y + 24);
+    ctx.textAlign = 'left';
+
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  }
+
+  async function sharePrayerOrVerseCard(item, kind) {
+    if (!item) return;
+    try {
+      const isMicro = kind === 'micro';
+      const [blob, url] = await Promise.all([
+        renderPrayerOrVerseCardBlob(item, kind),
+        isMicro ? buildAffirmationImportUrl(item) : buildPrayerImportUrl(item)
+      ]);
+      if (!blob) throw new Error('Could not generate card');
+
+      // Copy short import link to clipboard as backup in case a social app strips caption text
+      if (navigator.clipboard && url) {
+        navigator.clipboard.writeText(url).catch(() => {});
+      }
+
+      const slug = (isMicro ? 'verse' : (item.title || 'prayer'))
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 32) || 'item';
+      const filename = `boibible-${slug}.png`;
+      const file = new File([blob], filename, { type: 'image/png' });
+      const byLine = item.assignedBy ? ` (Assigned by ${item.assignedBy})` : '';
+      const caption = isMicro
+        ? `“${item.text}”\n${url}`
+        : `${item.title}${byLine} — The Boibible\n${url}`;
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            title: isMicro ? 'The Boibible — Verse' : `The Boibible — ${item.title}`,
+            text: caption,
+            files: [file]
+          });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(objUrl);
+      showToast('Card saved (PNG) — import link copied!');
+    } catch {
+      showToast('Could not generate card.');
     }
   }
 
@@ -2885,6 +3212,10 @@
     document.getElementById('btn-next-prayer').addEventListener('click', () => { todayOffset++; renderToday(); });
     document.getElementById('btn-checkin').addEventListener('click', toggleTodayCheckin);
     document.getElementById('btn-quiet-checkin').addEventListener('click', toggleTodayCheckin);
+    document.getElementById('btn-card-today-prayer').addEventListener('click', () => {
+      const { prayer } = getDisplayedTodayPrayer();
+      if (prayer) sharePrayerOrVerseCard(prayer, 'prayer');
+    });
     document.getElementById('btn-share-today-prayer').addEventListener('click', () => {
       const { prayer } = getDisplayedTodayPrayer();
       if (prayer) sharePrayerText(prayer);
