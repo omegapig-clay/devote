@@ -869,6 +869,7 @@
             </select>
           </div>
           <div class="prayer-item-buttons">
+            ${conf.penance && (conf.penanceDone || conf.status === 'resolved') ? `<button class="text-btn" data-action="share-proof" type="button">Share Proof</button>` : ''}
             <button class="text-btn" data-action="share" type="button">Share</button>
             <button class="ghost-btn btn-sm" data-action="edit" type="button">Edit</button>
           </div>
@@ -879,8 +880,11 @@
       if (penanceChk) {
         penanceChk.addEventListener('change', () => {
           conf.penanceDone = penanceChk.checked;
-          if (conf.penanceDone && conf.status !== 'resolved') {
+          if (conf.penanceDone) {
             conf.status = 'resolved';
+            conf.resolvedAt = Date.now();
+          } else {
+            conf.resolvedAt = null;
           }
           conf.updatedAt = Date.now();
           saveState();
@@ -891,6 +895,7 @@
 
       card.querySelector('[data-action="status"]').addEventListener('change', (e) => {
         conf.status = e.target.value;
+        if (conf.status === 'resolved' && !conf.resolvedAt) conf.resolvedAt = Date.now();
         conf.updatedAt = Date.now();
         saveState();
         renderConfessions();
@@ -898,6 +903,8 @@
         renderBanners();
       });
 
+      const proofBtn = card.querySelector('[data-action="share-proof"]');
+      if (proofBtn) proofBtn.addEventListener('click', () => sharePenanceProof(conf));
       card.querySelector('[data-action="share"]').addEventListener('click', () => shareSingleConfession(conf));
       card.querySelector('[data-action="edit"]').addEventListener('click', () => openConfessionModal(conf));
 
@@ -1210,6 +1217,274 @@
     ctx.textAlign = 'left';
 
     return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  }
+
+  async function renderPenanceProofCardBlob(conf) {
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready.catch(() => {});
+    }
+
+    const theme = normalizeTheme(state.settings.theme);
+    const isPublic = Boolean(state.settings.publicReading);
+    const palettes = {
+      cobalt: {
+        bg: '#090B10',
+        glow: 'rgba(37, 99, 235, 0.24)',
+        surface: '#111520',
+        inset: '#0C1018',
+        border: 'rgba(59, 130, 246, 0.28)',
+        borderStrong: 'rgba(56, 189, 248, 0.55)',
+        ink: '#ECF2FA',
+        secondary: '#94A3B8',
+        muted: '#64748B',
+        accent: '#38BDF8',
+        stitch: null
+      },
+      blackout: {
+        bg: '#000000',
+        glow: 'rgba(37, 99, 235, 0.16)',
+        surface: '#0A0D14',
+        inset: '#05070B',
+        border: 'rgba(59, 130, 246, 0.3)',
+        borderStrong: 'rgba(56, 189, 248, 0.55)',
+        ink: '#ECF2FA',
+        secondary: '#94A3B8',
+        muted: '#64748B',
+        accent: '#38BDF8',
+        stitch: null
+      },
+      leather: {
+        bg: '#120D0A',
+        glow: 'rgba(200, 155, 84, 0.22)',
+        surface: '#1C1410',
+        inset: '#150F0B',
+        border: 'rgba(200, 155, 84, 0.3)',
+        borderStrong: 'rgba(229, 194, 122, 0.6)',
+        ink: '#F4ECE1',
+        secondary: '#BCA995',
+        muted: '#847261',
+        accent: '#E5C27A',
+        stitch: 'rgba(200, 155, 84, 0.25)'
+      }
+    };
+    const p = palettes[theme] || palettes.cobalt;
+
+    const W = 1080;
+    const pad = 64;
+    const cardX = pad;
+    const cardW = W - pad * 2;
+    const innerPad = 48;
+    const completedTs = conf.resolvedAt || conf.updatedAt || Date.now();
+    const completedStr = formatTimestamp(completedTs).toUpperCase();
+    const confSummary = (conf.body || '').trim();
+    const penanceText = (conf.penance || '').trim();
+
+    const measureCanvas = document.createElement('canvas');
+    const mCtx = measureCanvas.getContext('2d');
+    mCtx.font = '500 32px "Source Serif 4", Georgia, serif';
+    const penanceLines = wrapCanvasText(mCtx, penanceText, cardW - innerPad * 2 - 56).slice(0, 12);
+    mCtx.font = '400 24px "Source Serif 4", Georgia, serif';
+    const confLines = confSummary && confSummary !== '(Assigned penance)'
+      ? wrapCanvasText(mCtx, confSummary, cardW - innerPad * 2 - 56).slice(0, 4)
+      : [];
+
+    const headerH = 92;
+    const metaH = 54;
+    const confBoxH = confLines.length > 0 ? 58 + confLines.length * 36 + 24 : 0;
+    const penanceBoxH = 78 + penanceLines.length * 46 + 34;
+    const footerH = 74;
+    const contentH = headerH + 26 + metaH + (confBoxH ? 24 + confBoxH : 0) + 26 + penanceBoxH + 34 + footerH;
+    const H = pad * 2 + innerPad * 2 + contentH;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = p.bg;
+    ctx.fillRect(0, 0, W, H);
+    const grad = ctx.createRadialGradient(W / 2, 0, 40, W / 2, 0, W * 0.72);
+    grad.addColorStop(0, p.glow);
+    grad.addColorStop(1, 'transparent');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    const cardY = pad;
+    const cardH = H - pad * 2;
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 16);
+    ctx.fillStyle = p.surface;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = p.borderStrong;
+    ctx.stroke();
+
+    if (p.stitch) {
+      ctx.save();
+      drawRoundedRect(ctx, cardX + 14, cardY + 14, cardW - 28, cardH - 28, 10);
+      ctx.setLineDash([8, 8]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = p.stitch;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const shimmer = ctx.createLinearGradient(cardX + 40, 0, cardX + cardW - 40, 0);
+    shimmer.addColorStop(0, 'transparent');
+    shimmer.addColorStop(0.5, p.accent);
+    shimmer.addColorStop(1, 'transparent');
+    ctx.fillStyle = shimmer;
+    ctx.fillRect(cardX + 40, cardY, cardW - 80, 2);
+
+    let y = cardY + innerPad;
+    const leftX = cardX + innerPad;
+    const rightX = cardX + cardW - innerPad;
+
+    let brandOffsetX = leftX;
+    if (!isPublic) {
+      const iconImg = await loadImageSafe('./icon.svg?v=28');
+      if (iconImg) {
+        ctx.drawImage(iconImg, leftX, y + 2, 54, 54);
+        brandOffsetX = leftX + 70;
+      }
+    }
+
+    ctx.fillStyle = p.ink;
+    ctx.font = '400 40px "DM Serif Display", Georgia, serif';
+    ctx.textBaseline = 'top';
+    ctx.fillText(isPublic ? 'Daily Devotions' : 'The Boibible', brandOffsetX, y + 6);
+
+    ctx.fillStyle = p.accent;
+    ctx.font = '600 18px "Inter", sans-serif';
+    ctx.fillText('PROOF OF COMPLETION', brandOffsetX, y + 54);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = p.secondary;
+    ctx.font = '600 18px "Inter", sans-serif';
+    ctx.fillText(completedStr, rightX, y + 24);
+    ctx.textAlign = 'left';
+
+    y += headerH + 26;
+
+    // Status & Assigned By Row
+    const pills = [
+      { text: '✓ RESOLVED', accent: true },
+      { text: (conf.category || 'CONFESSION').toUpperCase(), accent: false }
+    ];
+    if (conf.assignedBy) {
+      pills.push({ text: `ASSIGNED BY ${displayPublic(conf.assignedBy).toUpperCase()}`, accent: false });
+    }
+
+    let px = leftX;
+    ctx.font = '600 17px "Inter", sans-serif';
+    pills.forEach((pill) => {
+      const tw = ctx.measureText(pill.text).width;
+      const pw = tw + 30;
+      drawRoundedRect(ctx, px, y + 6, pw, 38, 6);
+      ctx.fillStyle = p.inset;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = pill.accent ? p.borderStrong : p.border;
+      ctx.stroke();
+      ctx.fillStyle = pill.accent ? p.accent : p.secondary;
+      ctx.fillText(pill.text, px + 15, y + 16);
+      px += pw + 12;
+    });
+
+    y += metaH;
+
+    // Optional Confession Excerpt Box
+    if (confBoxH > 0) {
+      y += 24;
+      drawRoundedRect(ctx, leftX, y, cardW - innerPad * 2, confBoxH, 10);
+      ctx.fillStyle = p.inset;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = p.border;
+      ctx.stroke();
+
+      ctx.fillStyle = p.muted;
+      ctx.font = '600 16px "Inter", sans-serif';
+      ctx.fillText('CONFESSION', leftX + 28, y + 20);
+
+      ctx.fillStyle = p.secondary;
+      ctx.font = '400 24px "Source Serif 4", Georgia, serif';
+      let cy = y + 52;
+      confLines.forEach((line) => {
+        if (line) ctx.fillText(line, leftX + 28, cy);
+        cy += 36;
+      });
+      y += confBoxH;
+    }
+
+    // Completed Penance Box
+    y += 26;
+    drawRoundedRect(ctx, leftX, y, cardW - innerPad * 2, penanceBoxH, 10);
+    ctx.fillStyle = p.inset;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = p.borderStrong;
+    ctx.stroke();
+
+    ctx.fillStyle = p.accent;
+    ctx.font = '600 18px "Inter", sans-serif';
+    ctx.fillText('✓ PENANCE / RESOLUTION COMPLETED', leftX + 28, y + 26);
+
+    ctx.fillStyle = p.ink;
+    ctx.font = '500 32px "Source Serif 4", Georgia, serif';
+    let py = y + 68;
+    penanceLines.forEach((line) => {
+      if (line) ctx.fillText(line, leftX + 28, py);
+      py += 46;
+    });
+    y += penanceBoxH;
+
+    // Footer
+    y += 34;
+    ctx.fillStyle = p.border;
+    ctx.fillRect(leftX, y, cardW - innerPad * 2, 1.5);
+
+    ctx.fillStyle = p.muted;
+    ctx.font = '600 18px "Inter", sans-serif';
+    ctx.fillText(isPublic ? 'DAILY DEVOTIONS' : 'THE BOIBIBLE', leftX, y + 26);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = p.secondary;
+    ctx.font = '500 18px "Inter", sans-serif';
+    ctx.fillText('omegapig-clay.github.io/the-boibible', rightX, y + 26);
+    ctx.textAlign = 'left';
+
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  }
+
+  async function sharePenanceProof(conf) {
+    try {
+      const blob = await renderPenanceProofCardBlob(conf);
+      if (!blob) throw new Error('Could not render proof card');
+      const filename = `boibible-penance-proof-${getTodayKey()}.png`;
+      const file = new File([blob], filename, { type: 'image/png' });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            title: 'Penance Completed — The Boibible',
+            files: [file]
+          });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Proof of completion saved (PNG).');
+    } catch {
+      showToast('Could not generate proof card.');
+    }
   }
 
   async function shareReflectionEntry(dateKey) {
