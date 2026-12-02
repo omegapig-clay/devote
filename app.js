@@ -1,0 +1,1886 @@
+(() => {
+  const STORAGE_KEY = 'the_boibible_v2';
+  const LEGACY_STORAGE_KEY = 'selah_prayer_app_v1';
+
+  const BASE = window.BOIBIBLE_BASE || { version: 1, prayers: [], affirmations: [] };
+
+  const DEFAULT_STATE = {
+    baseVersion: 0,
+    dismissedBaseIds: [],
+    prayers: [],
+    affirmations: [],
+    confessions: [],
+    checkins: {},
+    mantraProgress: {}, // { 'YYYY-MM-DD': { [affId]: count } }
+    settings: {
+      theme: 'cobalt', // 'cobalt' | 'blackout'
+      fontSize: 'normal',
+      rotation: 'cycle',
+      bannerDismissed: false,
+      discreetMode: false,
+      pinHash: null,
+      prayerReminderTime: '08:00',
+      confessionCadence: 'every3', // 'off' | 'daily' | 'every3' | 'weekly'
+      confessionDay: 'SU',
+      confessionReminderTime: '21:00',
+      browserNotifsEnabled: false,
+      lastNudgeDismissedKey: ''
+    }
+  };
+
+  // --- Runtime State ---
+  let state = loadAndSyncState();
+  let currentView = 'today';
+  let currentPrayersSubtab = 'prayers'; // 'prayers' | 'micro'
+  let todayOffset = 0;
+  let mantraOffset = 0;
+  let activeTagFilter = 'All';
+  let prayerSearchQuery = '';
+  let affirmationSearchQuery = '';
+  let confessionStatusFilter = 'all';
+  let saveTimer = null;
+  let toastTimer = null;
+  let pendingSharedPrayer = null;
+
+  // PIN Overlay Runtime State
+  let pinMode = null; // 'unlock' | 'set-first' | 'set-confirm'
+  let pinBuffer = '';
+  let pinFirstEntry = '';
+  let sessionUnlocked = !state.settings.pinHash;
+
+  // --- Date Helpers ---
+  function getTodayKey(date = new Date()) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function getLocalDayNumber(date = new Date()) {
+    return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+  }
+
+  function formatFullDate(date = new Date()) {
+    return date.toLocaleDateString(undefined, {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric'
+    });
+  }
+
+  function formatKeyDate(key) {
+    const [y, m, d] = key.split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    return dt.toLocaleDateString(undefined, {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    });
+  }
+
+  function formatTimestamp(ts) {
+    return new Date(ts).toLocaleString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    });
+  }
+
+  function getGreeting(date = new Date()) {
+    const h = date.getHours();
+    if (h < 12) return 'Good morning';
+    if (h < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  // --- Persistence & Non-Destructive Base Content Sync ---
+  function loadAndSyncState() {
+    let loaded = null;
+    try {
+      const rawV2 = localStorage.getItem(STORAGE_KEY);
+      if (rawV2) {
+        loaded = JSON.parse(rawV2);
+      } else {
+        const rawV1 = localStorage.getItem(LEGACY_STORAGE_KEY);
+        if (rawV1) {
+          const v1 = JSON.parse(rawV1);
+          loaded = {
+            prayers: Array.isArray(v1.prayers) ? v1.prayers.filter((p) => !p.isExample) : [],
+            checkins: v1.checkins && typeof v1.checkins === 'object' ? v1.checkins : {},
+            settings: {
+              fontSize: v1.settings?.fontSize || 'normal',
+              rotation: v1.settings?.rotation || 'cycle'
+            }
+          };
+        }
+      }
+    } catch {
+      loaded = null;
+    }
+
+    const merged = {
+      ...structuredClone(DEFAULT_STATE),
+      ...(loaded || {}),
+      dismissedBaseIds: Array.isArray(loaded?.dismissedBaseIds) ? loaded.dismissedBaseIds : [],
+      prayers: Array.isArray(loaded?.prayers) ? loaded.prayers : [],
+      affirmations: Array.isArray(loaded?.affirmations) ? loaded.affirmations : [],
+      confessions: Array.isArray(loaded?.confessions) ? loaded.confessions : [],
+      checkins: loaded?.checkins && typeof loaded.checkins === 'object' ? loaded.checkins : {},
+      mantraProgress: loaded?.mantraProgress && typeof loaded.mantraProgress === 'object' ? loaded.mantraProgress : {},
+      settings: {
+        ...DEFAULT_STATE.settings,
+        ...(loaded?.settings || {})
+      }
+    };
+
+    // Normalize legacy themes if imported
+    if (merged.settings.theme !== 'cobalt' && merged.settings.theme !== 'blackout') {
+      merged.settings.theme = 'cobalt';
+    }
+
+    // Non-destructive merge of BASE prayers & affirmations
+    const dismissed = new Set(merged.dismissedBaseIds);
+    const isNewBaseVersion = (merged.baseVersion || 0) < (BASE.version || 1);
+
+    (BASE.prayers || []).forEach((bp, idx) => {
+      if (dismissed.has(bp.id)) return;
+      const existingIdx = merged.prayers.findIndex((p) => p.id === bp.id);
+      if (existingIdx === -1) {
+        merged.prayers.push({
+          ...bp,
+          createdAt: Date.now() - (1000 * (10 - idx)),
+          updatedAt: Date.now() - (1000 * (10 - idx))
+        });
+      } else if (isNewBaseVersion && merged.prayers[existingIdx].isPlaceholder) {
+        // Refresh unedited placeholder text when base version advances
+        merged.prayers[existingIdx] = {
+          ...merged.prayers[existingIdx],
+          ...bp,
+          updatedAt: Date.now()
+        };
+      }
+    });
+
+    (BASE.affirmations || []).forEach((ba, idx) => {
+      if (dismissed.has(ba.id)) return;
+      const existingIdx = merged.affirmations.findIndex((a) => a.id === ba.id);
+      if (existingIdx === -1) {
+        merged.affirmations.push({
+          ...ba,
+          targetReps: ba.targetReps || 5,
+          createdAt: Date.now() - (1000 * (10 - idx)),
+          updatedAt: Date.now() - (1000 * (10 - idx))
+        });
+      } else if (isNewBaseVersion && merged.affirmations[existingIdx].isPlaceholder) {
+        merged.affirmations[existingIdx] = {
+          ...merged.affirmations[existingIdx],
+          ...ba,
+          targetReps: ba.targetReps || 5,
+          updatedAt: Date.now()
+        };
+      }
+    });
+
+    merged.baseVersion = BASE.version || 1;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    } catch {
+      // Ignore storage quota issues on initial load
+    }
+    return merged;
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function generateId(prefix = 'id') {
+    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  // --- Toast ---
+  function showToast(message) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = message;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.hidden = true;
+    }, 2600);
+  }
+
+  // --- Crypto / PIN Hashing ---
+  async function hashPin(pin) {
+    const text = `boibible-pin-v2::${pin}`;
+    if (window.crypto && window.crypto.subtle) {
+      const data = new TextEncoder().encode(text);
+      const digest = await window.crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+    // Lightweight deterministic fallback if subtle crypto is unavailable on non-HTTPS LAN
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return 'fallback-' + (h >>> 0).toString(16);
+  }
+
+  // --- Daily Rotation ---
+  function getActivePrayers() {
+    const active = state.prayers.filter((p) => p.active !== false);
+    return active.length > 0 ? active : state.prayers;
+  }
+
+  function getActiveAffirmations() {
+    const active = state.affirmations.filter((a) => a.active !== false);
+    return active.length > 0 ? active : state.affirmations;
+  }
+
+  function getDeterministicDailyIndex(count, salt = 0x5f3759df, shuffle = false) {
+    if (count <= 1) return 0;
+    const dayNum = getLocalDayNumber();
+    if (shuffle) {
+      let x = ((dayNum ^ salt) >>> 0);
+      x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
+      x = Math.imul(x ^ (x >>> 16), 0x45d9f3b) >>> 0;
+      x = (x ^ (x >>> 16)) >>> 0;
+      return x % count;
+    }
+    return ((dayNum % count) + count) % count;
+  }
+
+  function getDisplayedTodayPrayer() {
+    const list = getActivePrayers();
+    if (list.length === 0) return { prayer: null, index: 0, total: 0 };
+    const base = getDeterministicDailyIndex(list.length, 0x5f3759df, state.settings.rotation === 'shuffle');
+    const idx = (((base + todayOffset) % list.length) + list.length) % list.length;
+    return { prayer: list[idx], index: idx, total: list.length };
+  }
+
+  function getDisplayedTodayMantra() {
+    const list = getActiveAffirmations();
+    if (list.length === 0) return null;
+    const base = getDeterministicDailyIndex(list.length, 0x2c1b3c6d, true);
+    const idx = (((base + mantraOffset) % list.length) + list.length) % list.length;
+    return list[idx];
+  }
+
+  // --- Streak / Rhythm ---
+  function computeRhythm() {
+    const checkedKeys = Object.keys(state.checkins).filter((k) => state.checkins[k]?.checked);
+    const checkedSet = new Set(checkedKeys);
+    const total = checkedSet.size;
+
+    const today = new Date();
+    const todayKey = getTodayKey(today);
+    const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+
+    if (!checkedSet.has(todayKey)) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    let streak = 0;
+    while (checkedSet.has(getTodayKey(cursor))) {
+      streak++;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    const week = [];
+    for (let i = 6; i >= 0; i--) {
+      const dt = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+      const key = getTodayKey(dt);
+      const label = dt.toLocaleDateString(undefined, { weekday: 'narrow' });
+      week.push({ key, label, isToday: i === 0, done: checkedSet.has(key) });
+    }
+
+    return { streak, total, week };
+  }
+
+  // --- Appearance & Discreet Mode ---
+  function applyAppearance() {
+    const theme = state.settings.theme === 'blackout' ? 'blackout' : 'cobalt';
+    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.setAttribute('data-font-size', state.settings.fontSize || 'normal');
+    document.documentElement.setAttribute('data-discreet', state.settings.discreetMode ? 'true' : 'false');
+
+    const meta = document.getElementById('meta-theme-color');
+    if (meta) meta.setAttribute('content', theme === 'blackout' ? '#000000' : '#090B10');
+
+    const isDiscreet = Boolean(state.settings.discreetMode);
+    document.title = isDiscreet ? 'Daily Notes' : 'The Boibible — Daily Personal Prayer';
+    document.getElementById('brand-name').textContent = isDiscreet ? 'Daily Notes' : 'The Boibible';
+
+    const discreetBtn = document.getElementById('btn-discreet-toggle');
+    discreetBtn.setAttribute('aria-pressed', String(isDiscreet));
+    discreetBtn.title = isDiscreet ? 'Discreet Mode ON (click to turn off)' : 'Toggle Discreet Mode';
+
+    document.getElementById('btn-lock-now').hidden = !state.settings.pinHash;
+  }
+
+  // --- Overdue Confession Nudge ---
+  function isConfessionOverdue() {
+    const cadence = state.settings.confessionCadence;
+    if (!cadence || cadence === 'off') return false;
+    const todayKey = getTodayKey();
+    if (state.settings.lastNudgeDismissedKey === todayKey) return false;
+
+    const daysThreshold = cadence === 'daily' ? 1 : cadence === 'every3' ? 3 : 7;
+    if (state.confessions.length === 0) return false;
+
+    const latestTs = Math.max(...state.confessions.map((c) => c.updatedAt || c.createdAt || 0));
+    const daysSince = (Date.now() - latestTs) / 86400000;
+    const hasCarried = state.confessions.some((c) => c.status === 'carried');
+    return daysSince >= daysThreshold || (hasCarried && daysSince >= Math.max(1, daysThreshold - 1));
+  }
+
+  function renderBanners() {
+    // Starter / Placeholder banner
+    const starterBanner = document.getElementById('starter-banner');
+    const hasPlaceholders = state.prayers.some((p) => p.isPlaceholder) || state.affirmations.some((a) => a.isPlaceholder);
+    starterBanner.hidden = !hasPlaceholders || state.settings.bannerDismissed;
+
+    // Overdue confession nudge
+    const nudgeBanner = document.getElementById('confession-nudge-banner');
+    const carriedCount = state.confessions.filter((c) => c.status === 'carried').length;
+    if (isConfessionOverdue()) {
+      nudgeBanner.hidden = false;
+      document.getElementById('confession-nudge-text').textContent =
+        carriedCount > 0
+          ? `You have ${carriedCount} unshared confession${carriedCount === 1 ? '' : 's'} waiting.`
+          : `It's been a while since your last confession check-in.`;
+    } else {
+      nudgeBanner.hidden = true;
+    }
+
+    // Shared prayer import banner
+    const shareBanner = document.getElementById('share-import-banner');
+    if (pendingSharedPrayer) {
+      shareBanner.hidden = false;
+      document.getElementById('share-import-title').textContent = `"${pendingSharedPrayer.title}"`;
+    } else {
+      shareBanner.hidden = true;
+    }
+  }
+
+  // --- Rendering ---
+  function renderAll() {
+    applyAppearance();
+    renderBanners();
+    renderNavBadges();
+    renderToday();
+    renderLibrary();
+    renderConfessions();
+    renderJournal();
+    syncSettingsUI();
+  }
+
+  function renderNavBadges() {
+    const carried = state.confessions.filter((c) => c.status === 'carried').length;
+    const badge = document.getElementById('nav-confessions-badge');
+    badge.hidden = carried === 0;
+    badge.textContent = String(carried);
+  }
+
+  function renderToday() {
+    document.getElementById('today-greeting').textContent = getGreeting();
+    document.getElementById('today-date').textContent = formatFullDate();
+
+    const { prayer, index, total } = getDisplayedTodayPrayer();
+    const card = document.getElementById('today-prayer-card');
+    const empty = document.getElementById('today-empty');
+    const quietBtn = document.getElementById('btn-quiet-mode');
+
+    if (!prayer) {
+      card.hidden = true;
+      empty.hidden = false;
+      quietBtn.hidden = true;
+    } else {
+      card.hidden = false;
+      empty.hidden = true;
+      quietBtn.hidden = false;
+
+      document.getElementById('today-prayer-tag').textContent = prayer.tag || 'Daily Prayer';
+      document.getElementById('today-prayer-title').textContent = prayer.title;
+      document.getElementById('today-prayer-body').textContent = prayer.body;
+
+      const switcher = document.getElementById('prayer-switcher');
+      switcher.hidden = total <= 1;
+      document.getElementById('today-prayer-counter').textContent = `${index + 1} of ${total}`;
+
+      document.getElementById('quiet-tag').textContent = prayer.tag || 'Daily Prayer';
+      document.getElementById('quiet-title').textContent = prayer.title;
+      document.getElementById('quiet-body').textContent = prayer.body;
+    }
+
+    // Check-in button state
+    const todayKey = getTodayKey();
+    const todayEntry = state.checkins[todayKey];
+    const isDone = Boolean(todayEntry?.checked);
+    updateCheckinButton(document.getElementById('btn-checkin'), isDone);
+    updateCheckinButton(document.getElementById('btn-quiet-checkin'), isDone);
+
+    // Daily Micro-Prayer / Mantra card
+    renderTodayMantra();
+
+    // Rhythm strip
+    const { streak, total: totalDays, week } = computeRhythm();
+    document.getElementById('stat-streak').textContent = String(streak);
+    document.getElementById('stat-total').textContent = String(totalDays);
+    const weekContainer = document.getElementById('week-dots');
+    weekContainer.innerHTML = '';
+    week.forEach((day) => {
+      const col = document.createElement('div');
+      col.className = 'day-dot-col';
+      col.title = `${formatKeyDate(day.key)}${day.done ? ' — Read' : ''}`;
+      col.innerHTML = `
+        <span class="day-dot-label">${day.label}</span>
+        <span class="day-dot ${day.isToday ? 'is-today' : ''} ${day.done ? 'is-done' : ''}"></span>
+      `;
+      weekContainer.appendChild(col);
+    });
+
+    // Reflection input
+    const input = document.getElementById('reflection-input');
+    if (document.activeElement !== input) {
+      input.value = todayEntry?.note || '';
+    }
+  }
+
+  function renderTodayMantra() {
+    const card = document.getElementById('today-mantra-card');
+    const mantra = getDisplayedTodayMantra();
+    if (!mantra) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+
+    const todayKey = getTodayKey();
+    const target = Math.max(1, Number(mantra.targetReps) || 5);
+    const count = Number(state.mantraProgress[todayKey]?.[mantra.id] || 0);
+    const pct = Math.min(100, Math.round((count / target) * 100));
+    const isComplete = count >= target;
+
+    card.classList.toggle('is-complete', isComplete);
+    document.getElementById('mantra-tag').textContent = mantra.tag || 'Affirmation';
+    document.getElementById('mantra-text').textContent = `“${mantra.text}”`;
+    document.getElementById('mantra-count').textContent = `${count} / ${target}`;
+    document.getElementById('mantra-hint').textContent = isComplete
+      ? '✓ Mantra complete — tap to keep going'
+      : 'Tap card to repeat';
+    document.getElementById('mantra-progress-fill').style.width = `${pct}%`;
+  }
+
+  function updateCheckinButton(btn, isDone) {
+    if (!btn) return;
+    btn.classList.toggle('is-done', isDone);
+    btn.querySelector('.checkin-icon').textContent = isDone ? '✓' : '○';
+    btn.querySelector('.checkin-label').textContent = isDone ? 'Read today' : 'Mark as read today';
+  }
+
+  // --- Prayers & Micro-Prayers Sub-Tabs ---
+  function renderLibrary() {
+    const isMicro = currentPrayersSubtab === 'micro';
+    document.querySelectorAll('.sub-tab').forEach((tab) => {
+      const active = tab.dataset.subtab === currentPrayersSubtab;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', String(active));
+    });
+
+    document.getElementById('subview-prayers').hidden = isMicro;
+    document.getElementById('subview-micro').hidden = !isMicro;
+    document.getElementById('btn-new-prayer').hidden = isMicro;
+    document.getElementById('btn-new-affirmation').hidden = !isMicro;
+
+    document.getElementById('prayers-view-title').textContent = isMicro ? 'Micro-Prayers' : 'Your Prayers';
+    document.getElementById('prayers-view-subtitle').textContent = isMicro
+      ? 'Short daily affirmations & mantras with tap-to-repeat counters.'
+      : 'Active prayers rotate automatically each day.';
+
+    if (isMicro) {
+      renderAffirmationsList();
+    } else {
+      renderPrayersList();
+    }
+  }
+
+  function renderPrayersList() {
+    const tagContainer = document.getElementById('tag-filter');
+    const tags = ['All', ...Array.from(new Set(state.prayers.map((p) => p.tag).filter(Boolean)))];
+    if (!tags.includes(activeTagFilter)) activeTagFilter = 'All';
+
+    tagContainer.innerHTML = '';
+    if (tags.length > 1) {
+      tags.forEach((tag) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `filter-pill ${tag === activeTagFilter ? 'is-active' : ''}`;
+        btn.textContent = tag;
+        btn.addEventListener('click', () => {
+          activeTagFilter = tag;
+          renderPrayersList();
+        });
+        tagContainer.appendChild(btn);
+      });
+    }
+
+    const listEl = document.getElementById('prayers-list');
+    listEl.innerHTML = '';
+
+    const q = prayerSearchQuery.trim().toLowerCase();
+    const filtered = state.prayers.filter((p) => {
+      const matchesTag = activeTagFilter === 'All' || p.tag === activeTagFilter;
+      const matchesQuery =
+        !q ||
+        p.title.toLowerCase().includes(q) ||
+        p.body.toLowerCase().includes(q) ||
+        (p.tag || '').toLowerCase().includes(q);
+      return matchesTag && matchesQuery;
+    });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `
+        <div class="empty-card">
+          <h2>${state.prayers.length === 0 ? 'No prayers yet' : 'No matching prayers'}</h2>
+          <p>${state.prayers.length === 0 ? 'Create your first personal prayer to start your daily rhythm.' : 'Try clearing your search or filter.'}</p>
+        </div>
+      `;
+      return;
+    }
+
+    const canReorder = activeTagFilter === 'All' && !q;
+
+    filtered.forEach((prayer) => {
+      const realIndex = state.prayers.findIndex((p) => p.id === prayer.id);
+      const card = document.createElement('article');
+      card.className = `prayer-item ${prayer.active === false ? 'is-paused' : ''}`;
+
+      const badges = [];
+      if (prayer.tag) badges.push(`<span class="prayer-badge is-tag">${escapeHtml(prayer.tag)}</span>`);
+      if (prayer.isPlaceholder) badges.push(`<span class="prayer-badge">Placeholder</span>`);
+      else if (prayer.isBase) badges.push(`<span class="prayer-badge">Base</span>`);
+      if (prayer.active === false) badges.push(`<span class="prayer-badge">Paused</span>`);
+
+      card.innerHTML = `
+        <div class="prayer-item-top">
+          <div class="prayer-item-title-row">
+            <h2 class="prayer-item-title">${escapeHtml(prayer.title)}</h2>
+            ${badges.join('')}
+          </div>
+        </div>
+        <p class="prayer-item-preview">${escapeHtml(prayer.body)}</p>
+        <div class="prayer-item-actions">
+          <div class="prayer-item-order">
+            ${canReorder ? `
+              <button class="icon-btn icon-btn-sm" data-action="up" ${realIndex === 0 ? 'disabled' : ''} title="Move up" aria-label="Move up">↑</button>
+              <button class="icon-btn icon-btn-sm" data-action="down" ${realIndex === state.prayers.length - 1 ? 'disabled' : ''} title="Move down" aria-label="Move down">↓</button>
+            ` : ''}
+          </div>
+          <div class="prayer-item-buttons">
+            <button class="text-btn" data-action="share" type="button">Share link</button>
+            <button class="text-btn" data-action="read" type="button">Read now</button>
+            <button class="ghost-btn btn-sm" data-action="edit" type="button">Edit</button>
+          </div>
+        </div>
+      `;
+
+      card.querySelector('[data-action="share"]').addEventListener('click', () => sharePrayerLink(prayer));
+      card.querySelector('[data-action="edit"]').addEventListener('click', () => openPrayerModal(prayer));
+      card.querySelector('[data-action="read"]').addEventListener('click', () => {
+        const activeList = getActivePrayers();
+        const activeIdx = activeList.findIndex((p) => p.id === prayer.id);
+        if (activeIdx !== -1) {
+          const base = getDeterministicDailyIndex(activeList.length, 0x5f3759df, state.settings.rotation === 'shuffle');
+          todayOffset = activeIdx - base;
+        }
+        switchView('today');
+        renderToday();
+      });
+
+      const upBtn = card.querySelector('[data-action="up"]');
+      if (upBtn) upBtn.addEventListener('click', () => moveItem(state.prayers, realIndex, -1));
+      const downBtn = card.querySelector('[data-action="down"]');
+      if (downBtn) downBtn.addEventListener('click', () => moveItem(state.prayers, realIndex, 1));
+
+      listEl.appendChild(card);
+    });
+  }
+
+  function renderAffirmationsList() {
+    const listEl = document.getElementById('affirmations-list');
+    listEl.innerHTML = '';
+
+    const q = affirmationSearchQuery.trim().toLowerCase();
+    const filtered = state.affirmations.filter((a) => {
+      return !q || a.text.toLowerCase().includes(q) || (a.tag || '').toLowerCase().includes(q);
+    });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `
+        <div class="empty-card">
+          <h2>${state.affirmations.length === 0 ? 'No micro-prayers yet' : 'No matching micro-prayers'}</h2>
+          <p>Add short daily affirmations or mantras to repeat on your Today screen.</p>
+        </div>
+      `;
+      return;
+    }
+
+    const canReorder = !q;
+
+    filtered.forEach((aff) => {
+      const realIndex = state.affirmations.findIndex((a) => a.id === aff.id);
+      const card = document.createElement('article');
+      card.className = `prayer-item ${aff.active === false ? 'is-paused' : ''}`;
+
+      const badges = [];
+      if (aff.tag) badges.push(`<span class="prayer-badge is-tag">${escapeHtml(aff.tag)}</span>`);
+      badges.push(`<span class="prayer-badge">${aff.targetReps || 5}× mantra</span>`);
+      if (aff.isPlaceholder) badges.push(`<span class="prayer-badge">Placeholder</span>`);
+      if (aff.active === false) badges.push(`<span class="prayer-badge">Paused</span>`);
+
+      card.innerHTML = `
+        <div class="prayer-item-top">
+          <div class="prayer-item-title-row">
+            ${badges.join('')}
+          </div>
+        </div>
+        <p class="prayer-item-preview" style="font-style: italic; color: var(--ink);">“${escapeHtml(aff.text)}”</p>
+        <div class="prayer-item-actions">
+          <div class="prayer-item-order">
+            ${canReorder ? `
+              <button class="icon-btn icon-btn-sm" data-action="up" ${realIndex === 0 ? 'disabled' : ''} title="Move up" aria-label="Move up">↑</button>
+              <button class="icon-btn icon-btn-sm" data-action="down" ${realIndex === state.affirmations.length - 1 ? 'disabled' : ''} title="Move down" aria-label="Move down">↓</button>
+            ` : ''}
+          </div>
+          <div class="prayer-item-buttons">
+            <button class="text-btn" data-action="share" type="button">Copy / Share</button>
+            <button class="ghost-btn btn-sm" data-action="edit" type="button">Edit</button>
+          </div>
+        </div>
+      `;
+
+      card.querySelector('[data-action="share"]').addEventListener('click', () => {
+        shareText('The Boibible — Micro-Prayer', `“${aff.text}”`);
+      });
+      card.querySelector('[data-action="edit"]').addEventListener('click', () => openAffirmationModal(aff));
+
+      const upBtn = card.querySelector('[data-action="up"]');
+      if (upBtn) upBtn.addEventListener('click', () => moveItem(state.affirmations, realIndex, -1));
+      const downBtn = card.querySelector('[data-action="down"]');
+      if (downBtn) downBtn.addEventListener('click', () => moveItem(state.affirmations, realIndex, 1));
+
+      listEl.appendChild(card);
+    });
+  }
+
+  // --- Confessions Rendering ---
+  function renderConfessions() {
+    const carried = state.confessions.filter((c) => c.status === 'carried');
+    const bundleBtn = document.getElementById('btn-share-bundle');
+    bundleBtn.hidden = carried.length === 0;
+    bundleBtn.textContent = `Share Carried (${carried.length})`;
+
+    document.querySelectorAll('#confession-status-filter .filter-pill').forEach((pill) => {
+      pill.classList.toggle('is-active', pill.dataset.status === confessionStatusFilter);
+    });
+
+    const listEl = document.getElementById('confessions-list');
+    listEl.innerHTML = '';
+
+    const filtered = state.confessions
+      .filter((c) => confessionStatusFilter === 'all' || c.status === confessionStatusFilter)
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `
+        <div class="empty-card">
+          <h2>${state.confessions.length === 0 ? 'Nothing carried right now' : 'No confessions in this view'}</h2>
+          <p>${state.confessions.length === 0 ? 'Write down what is weighing on you. Keep it private here, or share it when you are ready.' : 'Try another status filter above.'}</p>
+        </div>
+      `;
+      return;
+    }
+
+    filtered.forEach((conf) => {
+      const card = document.createElement('article');
+      card.className = 'confession-item';
+
+      const statusLabel =
+        conf.status === 'resolved' ? 'Resolved' : conf.status === 'confessed' ? 'Confessed' : 'Carried';
+      const statusClass =
+        conf.status === 'resolved' ? 'is-resolved' : conf.status === 'confessed' ? 'is-confessed' : 'is-carried';
+
+      const penanceHtml = conf.penance
+        ? `
+          <label class="penance-box ${conf.penanceDone ? 'is-completed' : ''} discreet-target">
+            <input type="checkbox" data-action="toggle-penance" ${conf.penanceDone ? 'checked' : ''} />
+            <span class="penance-label"><strong>Penance / Resolution:</strong> ${escapeHtml(conf.penance)}</span>
+          </label>
+        `
+        : '';
+
+      card.innerHTML = `
+        <div class="prayer-item-top">
+          <div class="prayer-item-title-row">
+            <span class="prayer-badge is-tag">${escapeHtml(conf.category || 'Confession')}</span>
+            <span class="prayer-badge ${statusClass}">${statusLabel}</span>
+          </div>
+          <span class="confession-time">${escapeHtml(formatTimestamp(conf.createdAt))}</span>
+        </div>
+        <p class="confession-body discreet-target">${escapeHtml(conf.body)}</p>
+        ${penanceHtml}
+        <div class="prayer-item-actions">
+          <div class="prayer-item-order">
+            <select class="select-input btn-sm" data-action="status" aria-label="Confession status">
+              <option value="carried" ${conf.status === 'carried' ? 'selected' : ''}>Carried</option>
+              <option value="confessed" ${conf.status === 'confessed' ? 'selected' : ''}>Confessed</option>
+              <option value="resolved" ${conf.status === 'resolved' ? 'selected' : ''}>Resolved</option>
+            </select>
+          </div>
+          <div class="prayer-item-buttons">
+            <button class="text-btn" data-action="share" type="button">Share</button>
+            <button class="ghost-btn btn-sm" data-action="edit" type="button">Edit</button>
+          </div>
+        </div>
+      `;
+
+      // Tap-to-peek in Discreet Mode
+      card.querySelectorAll('.discreet-target').forEach((el) => {
+        el.addEventListener('click', (e) => {
+          if (state.settings.discreetMode && e.target.tagName !== 'INPUT') {
+            el.classList.toggle('is-revealed');
+          }
+        });
+      });
+
+      const penanceChk = card.querySelector('[data-action="toggle-penance"]');
+      if (penanceChk) {
+        penanceChk.addEventListener('change', () => {
+          conf.penanceDone = penanceChk.checked;
+          if (conf.penanceDone && conf.status !== 'resolved') {
+            conf.status = 'resolved';
+          }
+          conf.updatedAt = Date.now();
+          saveState();
+          renderConfessions();
+          renderNavBadges();
+        });
+      }
+
+      card.querySelector('[data-action="status"]').addEventListener('change', (e) => {
+        conf.status = e.target.value;
+        conf.updatedAt = Date.now();
+        saveState();
+        renderConfessions();
+        renderNavBadges();
+        renderBanners();
+      });
+
+      card.querySelector('[data-action="share"]').addEventListener('click', () => shareSingleConfession(conf));
+      card.querySelector('[data-action="edit"]').addEventListener('click', () => openConfessionModal(conf));
+
+      listEl.appendChild(card);
+    });
+  }
+
+  // --- Reflections Journal ---
+  function renderJournal() {
+    const listEl = document.getElementById('journal-list');
+    listEl.innerHTML = '';
+
+    const entries = Object.entries(state.checkins)
+      .filter(([, val]) => val && (val.checked || (val.note && val.note.trim())))
+      .sort(([a], [b]) => (a < b ? 1 : -1));
+
+    if (entries.length === 0) {
+      listEl.innerHTML = `
+        <div class="empty-card">
+          <h2>No reflections yet</h2>
+          <p>When you mark a prayer as read or jot down a daily note, it will be kept here.</p>
+        </div>
+      `;
+      return;
+    }
+
+    entries.forEach(([key, entry]) => {
+      const card = document.createElement('article');
+      card.className = 'journal-entry';
+      const hasNote = Boolean(entry.note && entry.note.trim());
+      card.innerHTML = `
+        <div class="journal-entry-head">
+          <span class="journal-date">${escapeHtml(formatKeyDate(key))}</span>
+          ${entry.prayerTitle ? `<span class="journal-prayer-ref">${escapeHtml(entry.prayerTitle)}</span>` : ''}
+        </div>
+        ${hasNote
+          ? `<p class="journal-note discreet-target">${escapeHtml(entry.note.trim())}</p>`
+          : `<p class="journal-checked-only">✓ Prayer read</p>`
+        }
+      `;
+      const noteEl = card.querySelector('.discreet-target');
+      if (noteEl) {
+        noteEl.addEventListener('click', () => {
+          if (state.settings.discreetMode) noteEl.classList.toggle('is-revealed');
+        });
+      }
+      listEl.appendChild(card);
+    });
+  }
+
+  function syncSettingsUI() {
+    document.getElementById('select-theme').value = state.settings.theme;
+    document.getElementById('select-font-size').value = state.settings.fontSize;
+    document.getElementById('select-rotation').value = state.settings.rotation;
+    document.getElementById('input-prayer-time').value = state.settings.prayerReminderTime || '08:00';
+    document.getElementById('select-confession-cadence').value = state.settings.confessionCadence || 'every3';
+    document.getElementById('select-confession-day').value = state.settings.confessionDay || 'SU';
+    document.getElementById('select-confession-day').hidden = state.settings.confessionCadence !== 'weekly';
+    document.getElementById('input-confession-time').value = state.settings.confessionReminderTime || '21:00';
+
+    const hasPin = Boolean(state.settings.pinHash);
+    document.getElementById('pin-status-desc').textContent = hasPin
+      ? 'Active. App locks on reload or via the top-bar Lock button.'
+      : 'Not set. Stored locally as a SHA-256 hash.';
+    document.getElementById('btn-set-pin').textContent = hasPin ? 'Change PIN' : 'Set PIN';
+    document.getElementById('btn-remove-pin').hidden = !hasPin;
+
+    document.getElementById('btn-settings-discreet').textContent = state.settings.discreetMode ? 'On' : 'Off';
+
+    const notifBtn = document.getElementById('btn-enable-notifs');
+    const notifDesc = document.getElementById('notif-status-desc');
+    if (!('Notification' in window)) {
+      notifBtn.disabled = true;
+      notifBtn.textContent = 'Unsupported';
+      notifDesc.textContent = 'Use the .ics calendar export above for phone alerts.';
+    } else if (Notification.permission === 'granted' && state.settings.browserNotifsEnabled) {
+      notifBtn.textContent = 'Enabled';
+      notifDesc.textContent = 'Browser alerts active while the app is open.';
+    } else if (Notification.permission === 'denied') {
+      notifBtn.textContent = 'Blocked';
+      notifDesc.textContent = 'Notifications are blocked in browser settings. Use .ics export above.';
+    } else {
+      notifBtn.textContent = 'Enable';
+      notifDesc.textContent = 'Fires local alerts while the app is open.';
+    }
+  }
+
+  // --- Navigation & Core Actions ---
+  function switchView(viewName) {
+    currentView = viewName;
+    document.querySelectorAll('.nav-tab').forEach((tab) => {
+      tab.classList.toggle('is-active', tab.dataset.view === viewName);
+    });
+    document.querySelectorAll('.view').forEach((sec) => {
+      sec.classList.toggle('is-active', sec.id === `view-${viewName}`);
+    });
+    if (viewName === 'journal') renderJournal();
+    if (viewName === 'prayers') renderLibrary();
+    if (viewName === 'confessions') renderConfessions();
+    if (viewName === 'today') renderToday();
+  }
+
+  function toggleTodayCheckin() {
+    const todayKey = getTodayKey();
+    const { prayer } = getDisplayedTodayPrayer();
+    const prev = state.checkins[todayKey] || {};
+    const nextChecked = !prev.checked;
+
+    state.checkins[todayKey] = {
+      ...prev,
+      checked: nextChecked,
+      prayerId: prayer?.id || prev.prayerId || null,
+      prayerTitle: prayer?.title || prev.prayerTitle || '',
+      updatedAt: Date.now()
+    };
+
+    saveState();
+    renderToday();
+  }
+
+  function handleReflectionInput(value) {
+    const statusEl = document.getElementById('reflection-status');
+    statusEl.textContent = 'Saving...';
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const todayKey = getTodayKey();
+      const { prayer } = getDisplayedTodayPrayer();
+      const prev = state.checkins[todayKey] || {};
+      state.checkins[todayKey] = {
+        ...prev,
+        checked: Boolean(prev.checked),
+        prayerId: prayer?.id || prev.prayerId || null,
+        prayerTitle: prayer?.title || prev.prayerTitle || '',
+        note: value,
+        updatedAt: Date.now()
+      };
+      saveState();
+      statusEl.textContent = 'Saved locally';
+    }, 350);
+  }
+
+  function moveItem(arr, index, delta) {
+    const target = index + delta;
+    if (target < 0 || target >= arr.length) return;
+    const [item] = arr.splice(index, 1);
+    arr.splice(target, 0, item);
+    saveState();
+    renderLibrary();
+    renderToday();
+  }
+
+  // --- Mantra Counter Actions ---
+  function tapMantraCounter() {
+    const mantra = getDisplayedTodayMantra();
+    if (!mantra) return;
+    const todayKey = getTodayKey();
+    if (!state.mantraProgress[todayKey]) state.mantraProgress[todayKey] = {};
+    const prev = Number(state.mantraProgress[todayKey][mantra.id] || 0);
+    const next = prev + 1;
+    state.mantraProgress[todayKey][mantra.id] = next;
+    saveState();
+    renderTodayMantra();
+
+    if (next === (Number(mantra.targetReps) || 5)) {
+      showToast('Mantra repetitions complete.');
+    }
+  }
+
+  function resetMantraCounter() {
+    const mantra = getDisplayedTodayMantra();
+    if (!mantra) return;
+    const todayKey = getTodayKey();
+    if (state.mantraProgress[todayKey]) {
+      state.mantraProgress[todayKey][mantra.id] = 0;
+      saveState();
+    }
+    renderTodayMantra();
+  }
+
+  // --- Sharing Helpers ---
+  async function shareText(title, text) {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, text });
+        return true;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return false;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Copied to clipboard.');
+      return true;
+    } catch {
+      prompt('Copy this text:', text);
+      return true;
+    }
+  }
+
+  function formatConfessionForShare(conf) {
+    const lines = [
+      `[${conf.category || 'Confession'}] — ${formatTimestamp(conf.createdAt)}`,
+      conf.body
+    ];
+    if (conf.penance) {
+      lines.push(`Penance / Resolution: ${conf.penance}${conf.penanceDone ? ' (Done)' : ''}`);
+    }
+    return lines.join('\n');
+  }
+
+  async function shareSingleConfession(conf) {
+    const ok = await shareText('Confession — The Boibible', formatConfessionForShare(conf));
+    if (ok && conf.status === 'carried') {
+      if (confirm('Mark this confession as Confessed?')) {
+        conf.status = 'confessed';
+        conf.updatedAt = Date.now();
+        saveState();
+        renderConfessions();
+        renderNavBadges();
+        renderBanners();
+      }
+    }
+  }
+
+  async function shareCarriedBundle() {
+    const carried = state.confessions
+      .filter((c) => c.status === 'carried')
+      .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    if (carried.length === 0) return;
+
+    const bundleText =
+      `Confessions (${carried.length})\n` +
+      `────────────────────\n\n` +
+      carried.map(formatConfessionForShare).join('\n\n────────────────────\n\n');
+
+    const ok = await shareText('Confessions — The Boibible', bundleText);
+    if (ok && confirm(`Mark all ${carried.length} carried confession${carried.length === 1 ? '' : 's'} as Confessed?`)) {
+      const now = Date.now();
+      carried.forEach((c) => {
+        c.status = 'confessed';
+        c.updatedAt = now;
+      });
+      saveState();
+      renderConfessions();
+      renderNavBadges();
+      renderBanners();
+    }
+  }
+
+  // --- Shareable Prayer Links (#share=<base64url>) ---
+  function encodeBase64Url(str) {
+    const bytes = new TextEncoder().encode(str);
+    let binary = '';
+    bytes.forEach((b) => { binary += String.fromCharCode(b); });
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function decodeBase64Url(b64) {
+    const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+    const binary = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + pad);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+
+  async function sharePrayerLink(prayer) {
+    if (!prayer) return;
+    const payload = encodeBase64Url(JSON.stringify({
+      t: prayer.title,
+      g: prayer.tag || '',
+      b: prayer.body
+    }));
+    const baseUrl = `${window.location.origin}${window.location.pathname}`;
+    const url = `${baseUrl}#share=${payload}`;
+
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `The Boibible — ${prayer.title}`,
+          text: `Add "${prayer.title}" to The Boibible:`,
+          url
+        });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('Shareable prayer link copied!');
+    } catch {
+      prompt('Copy this shareable prayer link:', url);
+    }
+  }
+
+  function checkIncomingSharedPrayer() {
+    const hash = window.location.hash || '';
+    if (!hash.startsWith('#share=')) return;
+    try {
+      const encoded = hash.slice('#share='.length);
+      const parsed = JSON.parse(decodeBase64Url(encoded));
+      if (parsed && typeof parsed.t === 'string' && typeof parsed.b === 'string') {
+        pendingSharedPrayer = {
+          title: parsed.t.slice(0, 100),
+          tag: typeof parsed.g === 'string' ? parsed.g.slice(0, 32) : '',
+          body: parsed.b.slice(0, 4000)
+        };
+      }
+    } catch {
+      pendingSharedPrayer = null;
+    }
+  }
+
+  function acceptSharedPrayer() {
+    if (!pendingSharedPrayer) return;
+    state.prayers.push({
+      id: generateId('p'),
+      title: pendingSharedPrayer.title,
+      tag: pendingSharedPrayer.tag,
+      body: pendingSharedPrayer.body,
+      active: true,
+      isBase: false,
+      isPlaceholder: false,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    });
+    pendingSharedPrayer = null;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    saveState();
+    renderAll();
+    showToast('Shared prayer added to your library!');
+  }
+
+  function dismissSharedPrayer() {
+    pendingSharedPrayer = null;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+    renderBanners();
+  }
+
+  // --- Reminders & RFC 5545 .ics Calendar Export ---
+  function buildIcsContent({ uid, summary, description, timeStr, rrule }) {
+    const [hh, mm] = (timeStr || '08:00').split(':').map((n) => parseInt(n, 10) || 0);
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
+    if (start.getTime() < now.getTime()) {
+      start.setDate(start.getDate() + 1);
+    }
+
+    const pad = (n) => String(n).padStart(2, '0');
+    const dtStartLocal =
+      `${start.getFullYear()}${pad(start.getMonth() + 1)}${pad(start.getDate())}` +
+      `T${pad(start.getHours())}${pad(start.getMinutes())}00`;
+    const dtStampUtc =
+      `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}` +
+      `T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
+
+    const appUrl = `${window.location.origin}${window.location.pathname}`;
+    const safeDesc = `${description}\\nOpen The Boibible: ${appUrl}`;
+
+    return [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//The Boibible//Daily Reminders//EN',
+      'CALSCALE:GREGORIAN',
+      'BEGIN:VEVENT',
+      `UID:${uid}@the-boibible`,
+      `DTSTAMP:${dtStampUtc}`,
+      `DTSTART:${dtStartLocal}`,
+      'DURATION:PT10M',
+      `RRULE:${rrule}`,
+      `SUMMARY:${summary}`,
+      `DESCRIPTION:${safeDesc}`,
+      `URL:${appUrl}`,
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${summary}`,
+      'TRIGGER:PT0M',
+      'END:VALARM',
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].join('\r\n');
+  }
+
+  function downloadFile(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportPrayerReminderIcs() {
+    const timeStr = state.settings.prayerReminderTime || '08:00';
+    const ics = buildIcsContent({
+      uid: 'daily-prayer-reminder',
+      summary: 'The Boibible — Daily Prayer',
+      description: 'Take a quiet moment for your daily prayer and micro-prayer.',
+      timeStr,
+      rrule: 'FREQ=DAILY'
+    });
+    downloadFile('boibible-daily-prayer.ics', ics, 'text/calendar;charset=utf-8');
+    showToast('Prayer reminder (.ics) downloaded.');
+  }
+
+  function exportConfessionReminderIcs() {
+    const cadence = state.settings.confessionCadence || 'every3';
+    if (cadence === 'off') {
+      showToast('Set a Confession cadence first (Daily, Every 3 Days, or Weekly).');
+      return;
+    }
+    const timeStr = state.settings.confessionReminderTime || '21:00';
+    const day = state.settings.confessionDay || 'SU';
+    const rrule =
+      cadence === 'daily'
+        ? 'FREQ=DAILY'
+        : cadence === 'every3'
+        ? 'FREQ=DAILY;INTERVAL=3'
+        : `FREQ=WEEKLY;BYDAY=${day}`;
+
+    const ics = buildIcsContent({
+      uid: 'confession-checkin-reminder',
+      summary: 'The Boibible — Confession Check-In',
+      description: 'Check in, log what you are carrying, and review any pending resolutions.',
+      timeStr,
+      rrule
+    });
+    downloadFile('boibible-confession-reminder.ics', ics, 'text/calendar;charset=utf-8');
+    showToast('Confession reminder (.ics) downloaded.');
+  }
+
+  async function enableBrowserNotifications() {
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'granted') {
+      state.settings.browserNotifsEnabled = !state.settings.browserNotifsEnabled;
+      saveState();
+      syncSettingsUI();
+      showToast(state.settings.browserNotifsEnabled ? 'Browser alerts enabled.' : 'Browser alerts paused.');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      state.settings.browserNotifsEnabled = true;
+      saveState();
+      syncSettingsUI();
+      new Notification('The Boibible', { body: 'Local notifications are active.' });
+    } else {
+      syncSettingsUI();
+    }
+  }
+
+  function maybeFireLocalNotification() {
+    if (!state.settings.browserNotifsEnabled) return;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    if (isConfessionOverdue()) {
+      new Notification('The Boibible', { body: 'Confession check-in is due.' });
+    }
+  }
+
+  // --- Modals: Prayer, Micro-Prayer, Confession ---
+  function openPrayerModal(prayer = null) {
+    document.getElementById('edit-prayer-id').value = prayer ? prayer.id : '';
+    document.getElementById('input-prayer-title').value = prayer ? prayer.title : '';
+    document.getElementById('input-prayer-tag').value = prayer ? (prayer.tag || '') : '';
+    document.getElementById('input-prayer-body').value = prayer ? prayer.body : '';
+    document.getElementById('input-prayer-active').checked = prayer ? prayer.active !== false : true;
+    document.getElementById('prayer-modal-title').textContent = prayer ? 'Edit Prayer' : 'New Prayer';
+    document.getElementById('btn-delete-prayer').hidden = !prayer;
+    document.getElementById('prayer-modal').hidden = false;
+    document.getElementById('input-prayer-title').focus();
+  }
+
+  function savePrayerForm(event) {
+    event.preventDefault();
+    const id = document.getElementById('edit-prayer-id').value;
+    const title = document.getElementById('input-prayer-title').value.trim();
+    const tag = document.getElementById('input-prayer-tag').value.trim();
+    const body = document.getElementById('input-prayer-body').value.trim();
+    const active = document.getElementById('input-prayer-active').checked;
+    if (!title || !body) return;
+
+    if (id) {
+      const idx = state.prayers.findIndex((p) => p.id === id);
+      if (idx !== -1) {
+        state.prayers[idx] = {
+          ...state.prayers[idx],
+          title,
+          tag,
+          body,
+          active,
+          isPlaceholder: false,
+          updatedAt: Date.now()
+        };
+      }
+    } else {
+      state.prayers.push({
+        id: generateId('p'),
+        title,
+        tag,
+        body,
+        active,
+        isBase: false,
+        isPlaceholder: false,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      });
+    }
+
+    saveState();
+    document.getElementById('prayer-modal').hidden = true;
+    renderAll();
+  }
+
+  function deleteCurrentPrayer() {
+    const id = document.getElementById('edit-prayer-id').value;
+    if (!id) return;
+    if (!confirm('Delete this prayer? Your past reflections will still be kept.')) return;
+    const target = state.prayers.find((p) => p.id === id);
+    if (target?.isBase && !state.dismissedBaseIds.includes(id)) {
+      state.dismissedBaseIds.push(id);
+    }
+    state.prayers = state.prayers.filter((p) => p.id !== id);
+    todayOffset = 0;
+    saveState();
+    document.getElementById('prayer-modal').hidden = true;
+    renderAll();
+  }
+
+  function openAffirmationModal(aff = null) {
+    document.getElementById('edit-affirmation-id').value = aff ? aff.id : '';
+    document.getElementById('input-affirmation-text').value = aff ? aff.text : '';
+    document.getElementById('input-affirmation-tag').value = aff ? (aff.tag || '') : '';
+    document.getElementById('input-affirmation-reps').value = aff ? (aff.targetReps || 5) : 5;
+    document.getElementById('input-affirmation-active').checked = aff ? aff.active !== false : true;
+    document.getElementById('affirmation-modal-title').textContent = aff ? 'Edit Micro-Prayer' : 'New Micro-Prayer';
+    document.getElementById('btn-delete-affirmation').hidden = !aff;
+    document.getElementById('affirmation-modal').hidden = false;
+    document.getElementById('input-affirmation-text').focus();
+  }
+
+  function saveAffirmationForm(event) {
+    event.preventDefault();
+    const id = document.getElementById('edit-affirmation-id').value;
+    const text = document.getElementById('input-affirmation-text').value.trim();
+    const tag = document.getElementById('input-affirmation-tag').value.trim();
+    const targetReps = Math.max(1, Math.min(99, parseInt(document.getElementById('input-affirmation-reps').value, 10) || 5));
+    const active = document.getElementById('input-affirmation-active').checked;
+    if (!text) return;
+
+    if (id) {
+      const idx = state.affirmations.findIndex((a) => a.id === id);
+      if (idx !== -1) {
+        state.affirmations[idx] = {
+          ...state.affirmations[idx],
+          text,
+          tag,
+          targetReps,
+          active,
+          isPlaceholder: false,
+          updatedAt: Date.now()
+        };
+      }
+    } else {
+      state.affirmations.push({
+        id: generateId('aff'),
+        text,
+        tag,
+        targetReps,
+        active,
+        isBase: false,
+        isPlaceholder: false,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      });
+    }
+
+    saveState();
+    document.getElementById('affirmation-modal').hidden = true;
+    renderAll();
+  }
+
+  function deleteCurrentAffirmation() {
+    const id = document.getElementById('edit-affirmation-id').value;
+    if (!id) return;
+    if (!confirm('Delete this micro-prayer?')) return;
+    const target = state.affirmations.find((a) => a.id === id);
+    if (target?.isBase && !state.dismissedBaseIds.includes(id)) {
+      state.dismissedBaseIds.push(id);
+    }
+    state.affirmations = state.affirmations.filter((a) => a.id !== id);
+    mantraOffset = 0;
+    saveState();
+    document.getElementById('affirmation-modal').hidden = true;
+    renderAll();
+  }
+
+  function openConfessionModal(conf = null) {
+    document.getElementById('edit-confession-id').value = conf ? conf.id : '';
+    document.getElementById('input-confession-category').value = conf ? (conf.category || '') : '';
+    document.getElementById('input-confession-status').value = conf ? (conf.status || 'carried') : 'carried';
+    document.getElementById('input-confession-body').value = conf ? conf.body : '';
+    document.getElementById('input-confession-penance').value = conf ? (conf.penance || '') : '';
+    document.getElementById('confession-modal-title').textContent = conf ? 'Edit Confession' : 'New Confession';
+    document.getElementById('btn-delete-confession').hidden = !conf;
+    document.getElementById('confession-modal').hidden = false;
+    document.getElementById('input-confession-body').focus();
+  }
+
+  function saveConfessionForm(event) {
+    event.preventDefault();
+    const id = document.getElementById('edit-confession-id').value;
+    const category = document.getElementById('input-confession-category').value.trim() || 'Honesty';
+    const status = document.getElementById('input-confession-status').value;
+    const body = document.getElementById('input-confession-body').value.trim();
+    const penance = document.getElementById('input-confession-penance').value.trim();
+    if (!body) return;
+
+    if (id) {
+      const idx = state.confessions.findIndex((c) => c.id === id);
+      if (idx !== -1) {
+        state.confessions[idx] = {
+          ...state.confessions[idx],
+          category,
+          status,
+          body,
+          penance,
+          updatedAt: Date.now()
+        };
+      }
+    } else {
+      state.confessions.push({
+        id: generateId('conf'),
+        category,
+        status,
+        body,
+        penance,
+        penanceDone: status === 'resolved',
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      });
+    }
+
+    saveState();
+    document.getElementById('confession-modal').hidden = true;
+    renderAll();
+  }
+
+  function deleteCurrentConfession() {
+    const id = document.getElementById('edit-confession-id').value;
+    if (!id) return;
+    if (!confirm('Delete this confession permanently?')) return;
+    state.confessions = state.confessions.filter((c) => c.id !== id);
+    saveState();
+    document.getElementById('confession-modal').hidden = true;
+    renderAll();
+  }
+
+  // --- 4-Digit PIN Overlay Logic ---
+  function openPinOverlay(mode) {
+    pinMode = mode;
+    pinBuffer = '';
+    if (mode !== 'set-confirm') pinFirstEntry = '';
+
+    const overlay = document.getElementById('pin-overlay');
+    const titleEl = document.getElementById('pin-overlay-title');
+    const subEl = document.getElementById('pin-overlay-subtitle');
+    const cancelBtn = document.getElementById('btn-pin-cancel');
+    const spacer = document.getElementById('pin-key-spacer');
+    const forgotBtn = document.getElementById('btn-pin-forgot');
+
+    document.getElementById('pin-error').textContent = '';
+
+    if (mode === 'unlock') {
+      titleEl.textContent = 'Enter PIN';
+      subEl.textContent = state.settings.discreetMode ? 'Unlock Daily Notes' : 'Unlock The Boibible';
+      cancelBtn.hidden = true;
+      spacer.hidden = false;
+      forgotBtn.hidden = false;
+    } else if (mode === 'set-first') {
+      titleEl.textContent = 'Set 4-Digit PIN';
+      subEl.textContent = 'Choose a 4-digit passcode for this device';
+      cancelBtn.hidden = false;
+      spacer.hidden = true;
+      forgotBtn.hidden = true;
+    } else if (mode === 'set-confirm') {
+      titleEl.textContent = 'Confirm PIN';
+      subEl.textContent = 'Re-enter your 4-digit passcode';
+      cancelBtn.hidden = false;
+      spacer.hidden = true;
+      forgotBtn.hidden = true;
+    }
+
+    updatePinDots();
+    overlay.hidden = false;
+  }
+
+  function closePinOverlay() {
+    document.getElementById('pin-overlay').hidden = true;
+    pinMode = null;
+    pinBuffer = '';
+    pinFirstEntry = '';
+  }
+
+  function updatePinDots() {
+    const dots = document.querySelectorAll('#pin-dots .pin-dot');
+    dots.forEach((dot, idx) => {
+      dot.classList.toggle('is-filled', idx < pinBuffer.length);
+    });
+  }
+
+  function shakePinDots(errorMsg) {
+    const dotsEl = document.getElementById('pin-dots');
+    document.getElementById('pin-error').textContent = errorMsg;
+    dotsEl.classList.remove('is-shake');
+    void dotsEl.offsetWidth;
+    dotsEl.classList.add('is-shake');
+    pinBuffer = '';
+    updatePinDots();
+  }
+
+  async function handlePinDigit(digit) {
+    if (!pinMode || pinBuffer.length >= 4) return;
+    pinBuffer += digit;
+    document.getElementById('pin-error').textContent = '';
+    updatePinDots();
+
+    if (pinBuffer.length < 4) return;
+
+    const entered = pinBuffer;
+    if (pinMode === 'unlock') {
+      const hashed = await hashPin(entered);
+      if (hashed === state.settings.pinHash) {
+        sessionUnlocked = true;
+        closePinOverlay();
+      } else {
+        shakePinDots('Incorrect PIN. Try again.');
+      }
+    } else if (pinMode === 'set-first') {
+      pinFirstEntry = entered;
+      setTimeout(() => openPinOverlay('set-confirm'), 140);
+    } else if (pinMode === 'set-confirm') {
+      if (entered === pinFirstEntry) {
+        state.settings.pinHash = await hashPin(entered);
+        sessionUnlocked = true;
+        saveState();
+        closePinOverlay();
+        applyAppearance();
+        syncSettingsUI();
+        showToast('4-digit PIN lock enabled.');
+      } else {
+        shakePinDots('PINs did not match. Try again.');
+      }
+    }
+  }
+
+  // --- Backup Export / Import ---
+  function exportBackup() {
+    const payload = {
+      app: 'The Boibible',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      data: state
+    };
+    downloadFile(
+      `the-boibible-backup-${getTodayKey()}.json`,
+      JSON.stringify(payload, null, 2),
+      'application/json'
+    );
+    document.getElementById('backup-feedback').textContent = 'Backup downloaded.';
+  }
+
+  function importBackup(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        const incoming = parsed.data || parsed;
+        if (!Array.isArray(incoming.prayers)) throw new Error('Invalid backup');
+
+        state = {
+          ...structuredClone(DEFAULT_STATE),
+          ...incoming,
+          prayers: incoming.prayers,
+          affirmations: Array.isArray(incoming.affirmations) ? incoming.affirmations : state.affirmations,
+          confessions: Array.isArray(incoming.confessions) ? incoming.confessions : [],
+          checkins: incoming.checkins && typeof incoming.checkins === 'object' ? incoming.checkins : {},
+          mantraProgress: incoming.mantraProgress && typeof incoming.mantraProgress === 'object' ? incoming.mantraProgress : {},
+          settings: {
+            ...DEFAULT_STATE.settings,
+            ...(incoming.settings || {})
+          }
+        };
+        if (state.settings.theme !== 'cobalt' && state.settings.theme !== 'blackout') {
+          state.settings.theme = 'cobalt';
+        }
+        todayOffset = 0;
+        mantraOffset = 0;
+        saveState();
+        renderAll();
+        document.getElementById('backup-feedback').textContent = 'Backup restored successfully.';
+      } catch {
+        document.getElementById('backup-feedback').textContent = 'Could not read that backup file.';
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  // --- Utilities ---
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  // --- Event Wiring ---
+  function bindEvents() {
+    // Main 4 navigation tabs
+    document.querySelectorAll('.nav-tab').forEach((tab) => {
+      tab.addEventListener('click', () => switchView(tab.dataset.view));
+    });
+
+    // Sub-tabs inside Prayers
+    document.querySelectorAll('.sub-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        currentPrayersSubtab = tab.dataset.subtab;
+        renderLibrary();
+      });
+    });
+
+    // Banners
+    document.getElementById('btn-banner-prayers').addEventListener('click', () => switchView('prayers'));
+    document.getElementById('btn-dismiss-banner').addEventListener('click', () => {
+      state.settings.bannerDismissed = true;
+      saveState();
+      renderBanners();
+    });
+    document.getElementById('btn-nudge-confess').addEventListener('click', () => switchView('confessions'));
+    document.getElementById('btn-dismiss-nudge').addEventListener('click', () => {
+      state.settings.lastNudgeDismissedKey = getTodayKey();
+      saveState();
+      renderBanners();
+    });
+    document.getElementById('btn-accept-shared').addEventListener('click', acceptSharedPrayer);
+    document.getElementById('btn-dismiss-shared').addEventListener('click', dismissSharedPrayer);
+
+    // Top-bar quick toggles
+    const toggleDiscreet = () => {
+      state.settings.discreetMode = !state.settings.discreetMode;
+      saveState();
+      applyAppearance();
+      syncSettingsUI();
+      showToast(state.settings.discreetMode ? 'Discreet Mode ON — tap cards to peek' : 'Discreet Mode OFF');
+    };
+    document.getElementById('btn-discreet-toggle').addEventListener('click', toggleDiscreet);
+    document.getElementById('btn-settings-discreet').addEventListener('click', toggleDiscreet);
+
+    document.getElementById('btn-theme-toggle').addEventListener('click', () => {
+      state.settings.theme = state.settings.theme === 'cobalt' ? 'blackout' : 'cobalt';
+      saveState();
+      applyAppearance();
+      syncSettingsUI();
+    });
+
+    document.getElementById('btn-lock-now').addEventListener('click', () => {
+      if (state.settings.pinHash) {
+        sessionUnlocked = false;
+        openPinOverlay('unlock');
+      }
+    });
+
+    // Today prayer actions
+    document.getElementById('btn-prev-prayer').addEventListener('click', () => { todayOffset--; renderToday(); });
+    document.getElementById('btn-next-prayer').addEventListener('click', () => { todayOffset++; renderToday(); });
+    document.getElementById('btn-checkin').addEventListener('click', toggleTodayCheckin);
+    document.getElementById('btn-quiet-checkin').addEventListener('click', toggleTodayCheckin);
+    document.getElementById('btn-share-today-prayer').addEventListener('click', () => {
+      const { prayer } = getDisplayedTodayPrayer();
+      if (prayer) sharePrayerLink(prayer);
+    });
+    document.getElementById('btn-edit-today-prayer').addEventListener('click', () => {
+      const { prayer } = getDisplayedTodayPrayer();
+      if (prayer) openPrayerModal(prayer);
+    });
+    document.getElementById('btn-empty-add').addEventListener('click', () => openPrayerModal(null));
+
+    // Mantra card actions
+    document.getElementById('btn-mantra-tap').addEventListener('click', tapMantraCounter);
+    document.getElementById('btn-reset-mantra').addEventListener('click', resetMantraCounter);
+    document.getElementById('btn-shuffle-mantra').addEventListener('click', () => {
+      mantraOffset++;
+      renderTodayMantra();
+    });
+
+    // Reflection input (tap-to-peek in discreet mode)
+    const reflectionInput = document.getElementById('reflection-input');
+    reflectionInput.addEventListener('input', (e) => handleReflectionInput(e.target.value));
+    reflectionInput.addEventListener('focus', () => {
+      if (state.settings.discreetMode) reflectionInput.classList.add('is-revealed');
+    });
+    reflectionInput.addEventListener('blur', () => {
+      reflectionInput.classList.remove('is-revealed');
+    });
+
+    // Quiet mode
+    const quietOverlay = document.getElementById('quiet-overlay');
+    document.getElementById('btn-quiet-mode').addEventListener('click', () => {
+      quietOverlay.hidden = false;
+      document.body.style.overflow = 'hidden';
+    });
+    document.getElementById('btn-quiet-exit').addEventListener('click', () => {
+      quietOverlay.hidden = true;
+      document.body.style.overflow = '';
+    });
+
+    // Library controls
+    document.getElementById('btn-new-prayer').addEventListener('click', () => openPrayerModal(null));
+    document.getElementById('btn-new-affirmation').addEventListener('click', () => openAffirmationModal(null));
+    document.getElementById('prayer-search').addEventListener('input', (e) => {
+      prayerSearchQuery = e.target.value;
+      renderPrayersList();
+    });
+    document.getElementById('affirmation-search').addEventListener('input', (e) => {
+      affirmationSearchQuery = e.target.value;
+      renderAffirmationsList();
+    });
+
+    // Confessions controls
+    document.getElementById('btn-new-confession').addEventListener('click', () => openConfessionModal(null));
+    document.getElementById('btn-share-bundle').addEventListener('click', shareCarriedBundle);
+    document.querySelectorAll('#confession-status-filter .filter-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        confessionStatusFilter = pill.dataset.status;
+        renderConfessions();
+      });
+    });
+
+    // Prayer modal
+    document.getElementById('prayer-form').addEventListener('submit', savePrayerForm);
+    document.getElementById('btn-close-prayer-modal').addEventListener('click', () => { document.getElementById('prayer-modal').hidden = true; });
+    document.getElementById('btn-cancel-prayer').addEventListener('click', () => { document.getElementById('prayer-modal').hidden = true; });
+    document.getElementById('btn-delete-prayer').addEventListener('click', deleteCurrentPrayer);
+    document.getElementById('prayer-modal').addEventListener('click', (e) => { if (e.target.id === 'prayer-modal') e.target.hidden = true; });
+
+    // Micro-Prayer modal
+    document.getElementById('affirmation-form').addEventListener('submit', saveAffirmationForm);
+    document.getElementById('btn-close-affirmation-modal').addEventListener('click', () => { document.getElementById('affirmation-modal').hidden = true; });
+    document.getElementById('btn-cancel-affirmation').addEventListener('click', () => { document.getElementById('affirmation-modal').hidden = true; });
+    document.getElementById('btn-delete-affirmation').addEventListener('click', deleteCurrentAffirmation);
+    document.getElementById('affirmation-modal').addEventListener('click', (e) => { if (e.target.id === 'affirmation-modal') e.target.hidden = true; });
+
+    // Confession modal
+    document.getElementById('confession-form').addEventListener('submit', saveConfessionForm);
+    document.getElementById('btn-close-confession-modal').addEventListener('click', () => { document.getElementById('confession-modal').hidden = true; });
+    document.getElementById('btn-cancel-confession').addEventListener('click', () => { document.getElementById('confession-modal').hidden = true; });
+    document.getElementById('btn-delete-confession').addEventListener('click', deleteCurrentConfession);
+    document.getElementById('confession-modal').addEventListener('click', (e) => { if (e.target.id === 'confession-modal') e.target.hidden = true; });
+
+    // Settings modal
+    const settingsModal = document.getElementById('settings-modal');
+    document.getElementById('btn-settings').addEventListener('click', () => {
+      document.getElementById('backup-feedback').textContent = '';
+      syncSettingsUI();
+      settingsModal.hidden = false;
+    });
+    document.getElementById('btn-close-settings').addEventListener('click', () => { settingsModal.hidden = true; });
+    settingsModal.addEventListener('click', (e) => { if (e.target.id === 'settings-modal') settingsModal.hidden = true; });
+
+    document.getElementById('select-theme').addEventListener('change', (e) => {
+      state.settings.theme = e.target.value;
+      saveState();
+      applyAppearance();
+    });
+    document.getElementById('select-font-size').addEventListener('change', (e) => {
+      state.settings.fontSize = e.target.value;
+      saveState();
+      applyAppearance();
+    });
+    document.getElementById('select-rotation').addEventListener('change', (e) => {
+      state.settings.rotation = e.target.value;
+      todayOffset = 0;
+      saveState();
+      renderToday();
+    });
+
+    // Reminders settings
+    document.getElementById('input-prayer-time').addEventListener('change', (e) => {
+      state.settings.prayerReminderTime = e.target.value || '08:00';
+      saveState();
+    });
+    document.getElementById('select-confession-cadence').addEventListener('change', (e) => {
+      state.settings.confessionCadence = e.target.value;
+      saveState();
+      syncSettingsUI();
+      renderBanners();
+    });
+    document.getElementById('select-confession-day').addEventListener('change', (e) => {
+      state.settings.confessionDay = e.target.value;
+      saveState();
+    });
+    document.getElementById('input-confession-time').addEventListener('change', (e) => {
+      state.settings.confessionReminderTime = e.target.value || '21:00';
+      saveState();
+    });
+    document.getElementById('btn-export-prayer-ics').addEventListener('click', exportPrayerReminderIcs);
+    document.getElementById('btn-export-confession-ics').addEventListener('click', exportConfessionReminderIcs);
+    document.getElementById('btn-enable-notifs').addEventListener('click', enableBrowserNotifications);
+
+    // PIN settings & keypad
+    document.getElementById('btn-set-pin').addEventListener('click', () => openPinOverlay('set-first'));
+    document.getElementById('btn-remove-pin').addEventListener('click', () => {
+      if (confirm('Remove 4-digit PIN lock?')) {
+        state.settings.pinHash = null;
+        sessionUnlocked = true;
+        saveState();
+        applyAppearance();
+        syncSettingsUI();
+        showToast('PIN lock removed.');
+      }
+    });
+
+    document.querySelectorAll('#pin-keypad .pin-key[data-digit]').forEach((btn) => {
+      btn.addEventListener('click', () => handlePinDigit(btn.dataset.digit));
+    });
+    document.getElementById('btn-pin-backspace').addEventListener('click', () => {
+      pinBuffer = pinBuffer.slice(0, -1);
+      updatePinDots();
+    });
+    document.getElementById('btn-pin-cancel').addEventListener('click', closePinOverlay);
+    document.getElementById('btn-pin-forgot').addEventListener('click', () => {
+      if (confirm('Forgot PIN? Resetting will clear all local prayers, confessions, and reflections on this device.')) {
+        if (confirm('Are you sure? This cannot be undone unless you have a JSON backup.')) {
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(LEGACY_STORAGE_KEY);
+          location.reload();
+        }
+      }
+    });
+
+    // Backup export / import
+    document.getElementById('btn-export').addEventListener('click', exportBackup);
+    document.getElementById('input-import').addEventListener('change', (e) => {
+      importBackup(e.target.files?.[0]);
+      e.target.value = '';
+    });
+
+    // Keyboard shortcuts (Escape + PIN keypad typing)
+    document.addEventListener('keydown', (e) => {
+      const pinOverlay = document.getElementById('pin-overlay');
+      if (!pinOverlay.hidden) {
+        if (/^[0-9]$/.test(e.key)) {
+          handlePinDigit(e.key);
+        } else if (e.key === 'Backspace') {
+          pinBuffer = pinBuffer.slice(0, -1);
+          updatePinDots();
+        } else if (e.key === 'Escape' && pinMode !== 'unlock') {
+          closePinOverlay();
+        }
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (!quietOverlay.hidden) {
+          quietOverlay.hidden = true;
+          document.body.style.overflow = '';
+        } else if (!document.getElementById('prayer-modal').hidden) {
+          document.getElementById('prayer-modal').hidden = true;
+        } else if (!document.getElementById('affirmation-modal').hidden) {
+          document.getElementById('affirmation-modal').hidden = true;
+        } else if (!document.getElementById('confession-modal').hidden) {
+          document.getElementById('confession-modal').hidden = true;
+        } else if (!settingsModal.hidden) {
+          settingsModal.hidden = true;
+        }
+      }
+    });
+
+    window.addEventListener('hashchange', () => {
+      checkIncomingSharedPrayer();
+      renderBanners();
+    });
+  }
+
+  // --- Init ---
+  checkIncomingSharedPrayer();
+  bindEvents();
+  renderAll();
+  maybeFireLocalNotification();
+
+  if (state.settings.pinHash && !sessionUnlocked) {
+    openPinOverlay('unlock');
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+})();

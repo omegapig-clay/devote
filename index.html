@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="cobalt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#090B10" id="meta-theme-color" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="The Boibible" />
+  <title>The Boibible — Daily Personal Prayer</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-bar">
+      <div class="brand">
+        <img src="./icon.svg" alt="" class="brand-icon" aria-hidden="true" />
+        <span class="brand-name" id="brand-name">The Boibible</span>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Main navigation">
+        <button class="nav-tab is-active" data-view="today" type="button">Today</button>
+        <button class="nav-tab" data-view="prayers" type="button">Prayers</button>
+        <button class="nav-tab" data-view="confessions" type="button">
+          <span>Confessions</span>
+          <span class="nav-badge" id="nav-confessions-badge" hidden>0</span>
+        </button>
+        <button class="nav-tab" data-view="journal" type="button">Reflections</button>
+      </nav>
+
+      <div class="top-actions">
+        <button class="icon-btn" id="btn-discreet-toggle" type="button" title="Toggle Discreet Mode" aria-label="Toggle Discreet Mode" aria-pressed="false">
+          <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg class="icon-eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-theme-toggle" type="button" title="Switch Midnight Cobalt / Deep Blackout" aria-label="Switch theme">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-lock-now" type="button" title="Lock with PIN" aria-label="Lock app" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-settings" type="button" title="Settings, Reminders & Backup" aria-label="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Shared Prayer Import Banner (shown when opening #share=...) -->
+      <div class="alert-banner is-accent" id="share-import-banner" hidden>
+        <div class="alert-banner-body">
+          <strong>Shared Prayer Received:</strong>
+          <span id="share-import-title"></span>
+        </div>
+        <div class="alert-banner-actions">
+          <button class="primary-btn btn-sm" id="btn-accept-shared" type="button">Add to Library</button>
+          <button class="icon-btn icon-btn-sm" id="btn-dismiss-shared" type="button" aria-label="Dismiss">✕</button>
+        </div>
+      </div>
+
+      <!-- Overdue Confession Nudge Banner -->
+      <div class="alert-banner" id="confession-nudge-banner" hidden>
+        <div class="alert-banner-body">
+          <strong>Confession Check-In Due.</strong>
+          <span id="confession-nudge-text">It's time to check in and clear what you're carrying.</span>
+        </div>
+        <div class="alert-banner-actions">
+          <button class="ghost-btn btn-sm" id="btn-nudge-confess" type="button">Open Confessions</button>
+          <button class="icon-btn icon-btn-sm" id="btn-dismiss-nudge" type="button" aria-label="Dismiss reminder">✕</button>
+        </div>
+      </div>
+
+      <!-- Starter Banner (shown while placeholder base content exists and not dismissed) -->
+      <div class="starter-banner" id="starter-banner" hidden>
+        <div class="starter-banner-text">
+          <strong>Base content scaffolded.</strong> These starter prayers &amp; micro-prayers are placeholders — edit them in <button class="link-btn" id="btn-banner-prayers" type="button">Prayers</button> anytime.
+        </div>
+        <button class="icon-btn icon-btn-sm" id="btn-dismiss-banner" type="button" aria-label="Dismiss welcome message">✕</button>
+      </div>
+
+      <!-- VIEW: TODAY -->
+      <section class="view is-active" id="view-today" aria-label="Today's Prayer">
+        <div class="today-header">
+          <div>
+            <p class="today-greeting" id="today-greeting">Good morning</p>
+            <p class="today-date" id="today-date"></p>
+          </div>
+          <button class="ghost-btn" id="btn-quiet-mode" type="button" title="Enter calm reading mode">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Quiet Mode</span>
+          </button>
+        </div>
+
+        <!-- Daily Prayer Card -->
+        <article class="prayer-card" id="today-prayer-card">
+          <div class="prayer-card-meta">
+            <span class="prayer-tag" id="today-prayer-tag">Daily</span>
+            <div class="prayer-switcher" id="prayer-switcher">
+              <button class="icon-btn icon-btn-sm" id="btn-prev-prayer" type="button" title="Previous prayer" aria-label="Previous prayer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
+              <span class="prayer-counter" id="today-prayer-counter">1 of 2</span>
+              <button class="icon-btn icon-btn-sm" id="btn-next-prayer" type="button" title="Next prayer" aria-label="Next prayer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <h1 class="prayer-title" id="today-prayer-title"></h1>
+          <div class="prayer-body" id="today-prayer-body"></div>
+
+          <div class="prayer-card-footer">
+            <button class="checkin-btn" id="btn-checkin" type="button">
+              <span class="checkin-icon" aria-hidden="true">○</span>
+              <span class="checkin-label">Mark as read today</span>
+            </button>
+            <div class="prayer-footer-links">
+              <button class="text-btn" id="btn-share-today-prayer" type="button" title="Copy shareable prayer link">Share link</button>
+              <button class="text-btn" id="btn-edit-today-prayer" type="button">Edit</button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Empty State (if user deletes all prayers) -->
+        <div class="empty-card" id="today-empty" hidden>
+          <h2>Your sanctuary is ready</h2>
+          <p>Add your first personal prayer to begin your daily rotation.</p>
+          <button class="primary-btn" id="btn-empty-add" type="button">Write a prayer</button>
+        </div>
+
+        <!-- Daily Micro-Prayer / Affirmation Card (below Daily Prayer) -->
+        <section class="mantra-card" id="today-mantra-card" aria-label="Daily Affirmation and Micro-Prayer">
+          <div class="mantra-top">
+            <div class="mantra-label-group">
+              <span class="mantra-kicker">Daily Micro-Prayer</span>
+              <span class="prayer-badge is-tag" id="mantra-tag">Grounding</span>
+            </div>
+            <div class="mantra-top-actions">
+              <button class="icon-btn icon-btn-sm" id="btn-shuffle-mantra" type="button" title="Shuffle micro-prayer" aria-label="Shuffle micro-prayer">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>
+              </button>
+              <button class="icon-btn icon-btn-sm" id="btn-reset-mantra" type="button" title="Reset repeat counter" aria-label="Reset repeat counter">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <button class="mantra-tap-area" id="btn-mantra-tap" type="button" aria-label="Tap to count micro-prayer repetition">
+            <p class="mantra-text" id="mantra-text"></p>
+            <div class="mantra-counter-row">
+              <span class="mantra-hint" id="mantra-hint">Tap card to repeat</span>
+              <span class="mantra-count-pill" id="mantra-count">0 / 5</span>
+            </div>
+            <div class="mantra-progress-track" aria-hidden="true">
+              <div class="mantra-progress-fill" id="mantra-progress-fill"></div>
+            </div>
+          </button>
+        </section>
+
+        <!-- Gentle Rhythm / Streak Strip -->
+        <section class="rhythm-card" aria-label="Daily rhythm">
+          <div class="rhythm-stats">
+            <div class="rhythm-stat">
+              <span class="rhythm-value" id="stat-streak">0</span>
+              <span class="rhythm-label">day rhythm</span>
+            </div>
+            <div class="rhythm-divider" aria-hidden="true"></div>
+            <div class="rhythm-stat">
+              <span class="rhythm-value" id="stat-total">0</span>
+              <span class="rhythm-label">days visited</span>
+            </div>
+          </div>
+          <div class="week-dots" id="week-dots" aria-label="Last 7 days"></div>
+        </section>
+
+        <!-- Daily Reflection Note -->
+        <section class="reflection-card" aria-label="Daily reflection">
+          <div class="reflection-header">
+            <label for="reflection-input" class="reflection-title">Today's Reflection</label>
+            <span class="save-status" id="reflection-status">Saved locally</span>
+          </div>
+          <textarea
+            id="reflection-input"
+            class="reflection-input discreet-target"
+            rows="4"
+            placeholder="Write a brief thought, intention, or check-in note for today..."
+          ></textarea>
+        </section>
+      </section>
+
+      <!-- VIEW: PRAYERS & MICRO-PRAYERS LIBRARY -->
+      <section class="view" id="view-prayers" aria-label="Your Prayers and Micro-Prayers">
+        <div class="section-header">
+          <div>
+            <h1 class="section-title" id="prayers-view-title">Your Prayers</h1>
+            <p class="section-subtitle" id="prayers-view-subtitle">Active prayers rotate automatically each day.</p>
+          </div>
+          <button class="primary-btn" id="btn-new-prayer" type="button">+ New Prayer</button>
+          <button class="primary-btn" id="btn-new-affirmation" type="button" hidden>+ New Micro-Prayer</button>
+        </div>
+
+        <!-- Sub-Tabs: Prayers | Micro-Prayers -->
+        <div class="sub-tabs" role="tablist" aria-label="Library sections">
+          <button class="sub-tab is-active" data-subtab="prayers" role="tab" aria-selected="true" type="button">Prayers</button>
+          <button class="sub-tab" data-subtab="micro" role="tab" aria-selected="false" type="button">Micro-Prayers</button>
+        </div>
+
+        <!-- Sub-view: Prayers -->
+        <div id="subview-prayers">
+          <div class="library-controls">
+            <input type="search" id="prayer-search" class="text-input" placeholder="Search prayers or intentions..." aria-label="Search prayers" />
+            <div class="tag-filter" id="tag-filter" role="group" aria-label="Filter by intention"></div>
+          </div>
+          <div class="prayers-list" id="prayers-list"></div>
+        </div>
+
+        <!-- Sub-view: Micro-Prayers / Affirmations -->
+        <div id="subview-micro" hidden>
+          <div class="library-controls">
+            <input type="search" id="affirmation-search" class="text-input" placeholder="Search micro-prayers or affirmations..." aria-label="Search micro-prayers" />
+          </div>
+          <div class="prayers-list" id="affirmations-list"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: CONFESSIONS -->
+      <section class="view" id="view-confessions" aria-label="Confessions">
+        <div class="section-header">
+          <div>
+            <h1 class="section-title">Confessions</h1>
+            <p class="section-subtitle">Get it off your chest. Keep it private, or share when you're ready.</p>
+          </div>
+          <div class="section-header-actions">
+            <button class="ghost-btn" id="btn-share-bundle" type="button" hidden>Share Carried (0)</button>
+            <button class="primary-btn" id="btn-new-confession" type="button">+ New Confession</button>
+          </div>
+        </div>
+
+        <div class="tag-filter" id="confession-status-filter" role="group" aria-label="Filter confessions by status">
+          <button class="filter-pill is-active" data-status="all" type="button">All</button>
+          <button class="filter-pill" data-status="carried" type="button">Carried</button>
+          <button class="filter-pill" data-status="confessed" type="button">Confessed</button>
+          <button class="filter-pill" data-status="resolved" type="button">Resolved</button>
+        </div>
+
+        <div class="confessions-list" id="confessions-list"></div>
+      </section>
+
+      <!-- VIEW: REFLECTIONS JOURNAL -->
+      <section class="view" id="view-journal" aria-label="Reflections Journal">
+        <div class="section-header">
+          <div>
+            <h1 class="section-title">Reflections</h1>
+            <p class="section-subtitle">Your past notes and daily check-ins, stored privately on this device.</p>
+          </div>
+        </div>
+
+        <div class="journal-list" id="journal-list"></div>
+      </section>
+    </main>
+
+    <!-- Credits Footer -->
+    <footer class="app-footer" id="app-footer">
+      <span>Created by <strong>pigClay</strong></span>
+      <span class="footer-dot" aria-hidden="true">·</span>
+      <span>Inspired by <strong>Pastor Jay</strong></span>
+    </footer>
+  </div>
+
+  <!-- QUIET READING MODE OVERLAY -->
+  <div class="quiet-overlay" id="quiet-overlay" hidden aria-modal="true" role="dialog" aria-label="Quiet reading mode">
+    <button class="quiet-exit" id="btn-quiet-exit" type="button" aria-label="Exit quiet mode">Exit Quiet Mode</button>
+    <div class="quiet-container">
+      <p class="quiet-tag" id="quiet-tag"></p>
+      <h1 class="quiet-title" id="quiet-title"></h1>
+      <div class="quiet-body" id="quiet-body"></div>
+      <div class="quiet-footer">
+        <button class="checkin-btn" id="btn-quiet-checkin" type="button">
+          <span class="checkin-icon" aria-hidden="true">○</span>
+          <span class="checkin-label">Mark as read today</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRAYER EDITOR MODAL -->
+  <div class="modal-backdrop" id="prayer-modal" hidden aria-modal="true" role="dialog" aria-labelledby="prayer-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="prayer-modal-title">New Prayer</h2>
+        <button class="icon-btn icon-btn-sm" id="btn-close-prayer-modal" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="prayer-form" class="modal-form">
+        <input type="hidden" id="edit-prayer-id" />
+        <div class="field">
+          <label for="input-prayer-title">Title</label>
+          <input type="text" id="input-prayer-title" class="text-input" placeholder="e.g., Morning Grounding" required maxlength="100" />
+        </div>
+        <div class="field">
+          <label for="input-prayer-tag">Intention / Tag <span class="field-hint">(optional)</span></label>
+          <input type="text" id="input-prayer-tag" class="text-input" placeholder="e.g., Devotion, Grounding, Discipline, Evening" maxlength="32" />
+        </div>
+        <div class="field">
+          <label for="input-prayer-body">Prayer</label>
+          <textarea id="input-prayer-body" class="text-input prayer-textarea" rows="8" placeholder="Write your prayer here. Blank lines create quiet pauses between stanzas..." required></textarea>
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="input-prayer-active" checked />
+          <span>Include in daily rotation</span>
+        </label>
+        <div class="modal-actions">
+          <button class="danger-text-btn" id="btn-delete-prayer" type="button" hidden>Delete</button>
+          <div class="modal-actions-right">
+            <button class="ghost-btn" id="btn-cancel-prayer" type="button">Cancel</button>
+            <button class="primary-btn" type="submit">Save Prayer</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MICRO-PRAYER / AFFIRMATION EDITOR MODAL -->
+  <div class="modal-backdrop" id="affirmation-modal" hidden aria-modal="true" role="dialog" aria-labelledby="affirmation-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="affirmation-modal-title">New Micro-Prayer</h2>
+        <button class="icon-btn icon-btn-sm" id="btn-close-affirmation-modal" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="affirmation-form" class="modal-form">
+        <input type="hidden" id="edit-affirmation-id" />
+        <div class="field">
+          <label for="input-affirmation-text">Affirmation / Micro-Prayer</label>
+          <textarea id="input-affirmation-text" class="text-input prayer-textarea" rows="3" placeholder="A short, punchy line to repeat and anchor your focus..." required maxlength="280"></textarea>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="input-affirmation-tag">Tag <span class="field-hint">(optional)</span></label>
+            <input type="text" id="input-affirmation-tag" class="text-input" placeholder="e.g., Discipline, Focus" maxlength="28" />
+          </div>
+          <div class="field">
+            <label for="input-affirmation-reps">Mantra Repetitions</label>
+            <input type="number" id="input-affirmation-reps" class="text-input" min="1" max="99" value="5" required />
+          </div>
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="input-affirmation-active" checked />
+          <span>Include in daily rotation</span>
+        </label>
+        <div class="modal-actions">
+          <button class="danger-text-btn" id="btn-delete-affirmation" type="button" hidden>Delete</button>
+          <div class="modal-actions-right">
+            <button class="ghost-btn" id="btn-cancel-affirmation" type="button">Cancel</button>
+            <button class="primary-btn" type="submit">Save</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CONFESSION EDITOR MODAL -->
+  <div class="modal-backdrop" id="confession-modal" hidden aria-modal="true" role="dialog" aria-labelledby="confession-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="confession-modal-title">New Confession</h2>
+        <button class="icon-btn icon-btn-sm" id="btn-close-confession-modal" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="confession-form" class="modal-form">
+        <input type="hidden" id="edit-confession-id" />
+        <div class="field-row">
+          <div class="field">
+            <label for="input-confession-category">Category</label>
+            <input type="text" id="input-confession-category" class="text-input" list="confession-categories" placeholder="e.g., Slipped Up, Honesty" maxlength="32" required />
+            <datalist id="confession-categories">
+              <option value="Disobedience"></option>
+              <option value="Slipped Up"></option>
+              <option value="Guilt"></option>
+              <option value="Honesty"></option>
+              <option value="Devotion"></option>
+            </datalist>
+          </div>
+          <div class="field">
+            <label for="input-confession-status">Status</label>
+            <select id="input-confession-status" class="select-input">
+              <option value="carried">Carried (Unshared)</option>
+              <option value="confessed">Confessed</option>
+              <option value="resolved">Resolved</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="input-confession-body">What are you carrying?</label>
+          <textarea id="input-confession-body" class="text-input prayer-textarea" rows="6" placeholder="Write honestly to get it off your chest..." required></textarea>
+        </div>
+        <div class="field">
+          <label for="input-confession-penance">Penance / Resolution <span class="field-hint">(optional task or commitment)</span></label>
+          <input type="text" id="input-confession-penance" class="text-input" placeholder="e.g., Write 20 lines, early bedtime, apologize directly..." maxlength="160" />
+        </div>
+        <div class="modal-actions">
+          <button class="danger-text-btn" id="btn-delete-confession" type="button" hidden>Delete</button>
+          <div class="modal-actions-right">
+            <button class="ghost-btn" id="btn-cancel-confession" type="button">Cancel</button>
+            <button class="primary-btn" type="submit">Save Confession</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SETTINGS, REMINDERS & BACKUP MODAL -->
+  <div class="modal-backdrop" id="settings-modal" hidden aria-modal="true" role="dialog" aria-labelledby="settings-modal-title">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="settings-modal-title">Settings</h2>
+        <button class="icon-btn icon-btn-sm" id="btn-close-settings" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="settings-body">
+        <!-- Appearance -->
+        <div class="settings-group-title">Appearance</div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Theme</div>
+            <div class="setting-desc">Switch between Midnight Cobalt leather and pure OLED Blackout.</div>
+          </div>
+          <select id="select-theme" class="select-input">
+            <option value="cobalt">Midnight Cobalt</option>
+            <option value="blackout">Deep Blackout</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Reading Size</div>
+            <div class="setting-desc">Adjust prayer typography for comfortable reading.</div>
+          </div>
+          <select id="select-font-size" class="select-input">
+            <option value="normal">Comfortable</option>
+            <option value="large">Large</option>
+            <option value="xlarge">Extra Large</option>
+          </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Daily Rotation</div>
+            <div class="setting-desc">How your active prayers advance each day.</div>
+          </div>
+          <select id="select-rotation" class="select-input">
+            <option value="cycle">In Order (Cycle)</option>
+            <option value="shuffle">Daily Shuffle</option>
+          </select>
+        </div>
+
+        <hr class="divider" />
+
+        <!-- Reminders & Calendar Export -->
+        <div class="settings-group-title">Reminders &amp; Notifications</div>
+        <p class="setting-desc">Export recurring <code>.ics</code> alerts to your phone's Calendar for reliable native notifications even when the browser is closed.</p>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Daily Prayer Time</div>
+            <div class="setting-desc">Scheduled time for your daily prayer reminder.</div>
+          </div>
+          <input type="time" id="input-prayer-time" class="select-input" value="08:00" />
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Confession Cadence</div>
+            <div class="setting-desc">Controls in-app overdue nudges and calendar export.</div>
+          </div>
+          <div class="inline-controls">
+            <select id="select-confession-cadence" class="select-input">
+              <option value="off">Off</option>
+              <option value="daily">Daily</option>
+              <option value="every3">Every 3 Days</option>
+              <option value="weekly">Weekly</option>
+            </select>
+            <select id="select-confession-day" class="select-input" hidden aria-label="Confession weekday">
+              <option value="SU">Sunday</option>
+              <option value="MO">Monday</option>
+              <option value="TU">Tuesday</option>
+              <option value="WE">Wednesday</option>
+              <option value="TH">Thursday</option>
+              <option value="FR">Friday</option>
+              <option value="SA">Saturday</option>
+            </select>
+            <input type="time" id="input-confession-time" class="select-input" value="21:00" aria-label="Confession reminder time" />
+          </div>
+        </div>
+
+        <div class="backup-actions">
+          <button class="ghost-btn" id="btn-export-prayer-ics" type="button">Add Prayer Reminder (.ics)</button>
+          <button class="ghost-btn" id="btn-export-confession-ics" type="button">Add Confession Reminder (.ics)</button>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Browser Notifications</div>
+            <div class="setting-desc" id="notif-status-desc">Fires local alerts while the app is open.</div>
+          </div>
+          <button class="ghost-btn btn-sm" id="btn-enable-notifs" type="button">Enable</button>
+        </div>
+
+        <hr class="divider" />
+
+        <!-- Privacy & Security -->
+        <div class="settings-group-title">Privacy &amp; Security</div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">4-Digit PIN Lock</div>
+            <div class="setting-desc" id="pin-status-desc">Not set. Stored locally as a SHA-256 hash.</div>
+          </div>
+          <div class="inline-controls">
+            <button class="ghost-btn btn-sm" id="btn-set-pin" type="button">Set PIN</button>
+            <button class="danger-text-btn" id="btn-remove-pin" type="button" hidden>Remove</button>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Discreet Mode</div>
+            <div class="setting-desc">Blurs confessions &amp; reflections until tapped and renames header to "Daily Notes".</div>
+          </div>
+          <button class="ghost-btn btn-sm" id="btn-settings-discreet" type="button">Off</button>
+        </div>
+
+        <hr class="divider" />
+
+        <!-- Data Backup -->
+        <div class="settings-group-title">Your Data (Private &amp; Local)</div>
+        <p class="setting-desc">Everything stays on this device. Export a JSON backup anytime to keep a copy or move to another device.</p>
+        <div class="backup-actions">
+          <button class="ghost-btn" id="btn-export" type="button">Export JSON Backup</button>
+          <label class="ghost-btn file-label">
+            Import Backup
+            <input type="file" id="input-import" accept="application/json,.json" hidden />
+          </label>
+        </div>
+        <p class="backup-feedback" id="backup-feedback" aria-live="polite"></p>
+
+        <hr class="divider" />
+
+        <!-- Credits -->
+        <div class="about-card">
+          <div class="about-brand">
+            <img src="./icon.svg" alt="" class="about-icon" aria-hidden="true" />
+            <div>
+              <div class="setting-label">The Boibible v2</div>
+              <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
+            </div>
+          </div>
+          <div class="credits-grid">
+            <div><span class="credit-role">Created by</span> <strong>pigClay</strong></div>
+            <div><span class="credit-role">Main influence</span> <strong>Pastor Jay</strong></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4-DIGIT PIN LOCK OVERLAY -->
+  <div class="pin-overlay" id="pin-overlay" hidden aria-modal="true" role="dialog" aria-label="PIN Lock">
+    <div class="pin-card">
+      <img src="./icon.svg" alt="" class="pin-icon" aria-hidden="true" />
+      <h2 class="pin-title" id="pin-overlay-title">Enter PIN</h2>
+      <p class="pin-subtitle" id="pin-overlay-subtitle">Unlock The Boibible</p>
+      <div class="pin-dots" id="pin-dots" aria-hidden="true">
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+      </div>
+      <p class="pin-error" id="pin-error" aria-live="polite"></p>
+      <div class="pin-keypad" id="pin-keypad">
+        <button class="pin-key" data-digit="1" type="button">1</button>
+        <button class="pin-key" data-digit="2" type="button">2</button>
+        <button class="pin-key" data-digit="3" type="button">3</button>
+        <button class="pin-key" data-digit="4" type="button">4</button>
+        <button class="pin-key" data-digit="5" type="button">5</button>
+        <button class="pin-key" data-digit="6" type="button">6</button>
+        <button class="pin-key" data-digit="7" type="button">7</button>
+        <button class="pin-key" data-digit="8" type="button">8</button>
+        <button class="pin-key" data-digit="9" type="button">9</button>
+        <button class="pin-key is-action" id="btn-pin-cancel" type="button" hidden>Cancel</button>
+        <span class="pin-key-spacer" id="pin-key-spacer"></span>
+        <button class="pin-key" data-digit="0" type="button">0</button>
+        <button class="pin-key is-action" id="btn-pin-backspace" type="button" aria-label="Backspace">⌫</button>
+      </div>
+      <button class="text-btn pin-reset-btn" id="btn-pin-forgot" type="button">Forgot PIN? Reset local data</button>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="./base-content.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
