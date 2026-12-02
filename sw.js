@@ -1,11 +1,11 @@
-const CACHE_NAME = 'boibible-prayer-v36';
+const CACHE_NAME = 'devote-pwa-v37';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=36',
-  './base-content.js?v=36',
-  './app.js?v=36',
-  './manifest.webmanifest?v=28',
+  './styles.css?v=37',
+  './base-content.js?v=37',
+  './app.js?v=37',
+  './manifest.webmanifest?v=37',
   './icon.svg?v=28',
   './icon-512.png?v=28',
   './apple-touch-icon.png?v=28'

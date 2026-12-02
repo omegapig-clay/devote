@@ -413,8 +413,8 @@
     const meta = document.getElementById('meta-theme-color');
     if (meta) meta.setAttribute('content', THEME_META_COLORS[theme] || '#090B10');
 
-    document.title = isPublic ? 'Daily Devotions' : 'The Boibible — Daily Personal Prayer';
-    document.getElementById('brand-name').textContent = isPublic ? 'Daily Devotions' : 'The Boibible';
+    document.title = isPublic ? 'Daily Devotions' : 'Devote — Daily Prayer & Devotion';
+    document.getElementById('brand-name').textContent = isPublic ? 'Daily Devotions' : 'Devote';
     const favicon = document.getElementById('app-favicon');
     if (favicon) favicon.setAttribute('href', isPublic ? PUBLIC_FAVICON : './icon.svg?v=27');
 
@@ -1144,7 +1144,7 @@
     ctx.fillStyle = p.ink;
     ctx.font = '400 40px "DM Serif Display", Georgia, serif';
     ctx.textBaseline = 'top';
-    ctx.fillText(isPublic ? 'Daily Devotions' : 'The Boibible', brandOffsetX, y + 6);
+    ctx.fillText(isPublic ? 'Daily Devotions' : 'Devote', brandOffsetX, y + 6);
 
     ctx.fillStyle = p.muted;
     ctx.font = '600 18px "Inter", sans-serif';
@@ -1239,12 +1239,12 @@
 
     ctx.fillStyle = p.muted;
     ctx.font = '600 18px "Inter", sans-serif';
-    ctx.fillText(isPublic ? 'DAILY DEVOTIONS' : 'THE BOIBIBLE', leftX, y + 26);
+    ctx.fillText(isPublic ? 'DAILY DEVOTIONS' : 'DEVOTE', leftX, y + 26);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = p.secondary;
     ctx.font = '500 18px "Inter", sans-serif';
-    ctx.fillText('omegapig-clay.github.io/the-boibible', rightX, y + 26);
+    ctx.fillText('omegapig-clay.github.io/devote', rightX, y + 26);
     ctx.textAlign = 'left';
 
     return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
@@ -1382,7 +1382,7 @@
     ctx.fillStyle = p.ink;
     ctx.font = '400 40px "DM Serif Display", Georgia, serif';
     ctx.textBaseline = 'top';
-    ctx.fillText(isPublic ? 'Daily Devotions' : 'The Boibible', brandOffsetX, y + 6);
+    ctx.fillText(isPublic ? 'Daily Devotions' : 'Devote', brandOffsetX, y + 6);
 
     ctx.fillStyle = p.accent;
     ctx.font = '600 18px "Inter", sans-serif';
@@ -1476,12 +1476,12 @@
 
     ctx.fillStyle = p.muted;
     ctx.font = '600 18px "Inter", sans-serif';
-    ctx.fillText(isPublic ? 'DAILY DEVOTIONS' : 'THE BOIBIBLE', leftX, y + 26);
+    ctx.fillText(isPublic ? 'DAILY DEVOTIONS' : 'DEVOTE', leftX, y + 26);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = p.secondary;
     ctx.font = '500 18px "Inter", sans-serif';
-    ctx.fillText('omegapig-clay.github.io/the-boibible', rightX, y + 26);
+    ctx.fillText('omegapig-clay.github.io/devote', rightX, y + 26);
     ctx.textAlign = 'left';
 
     return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
@@ -1491,13 +1491,13 @@
     try {
       const blob = await renderPenanceProofCardBlob(conf);
       if (!blob) throw new Error('Could not render proof card');
-      const filename = `boibible-penance-proof-${getTodayKey()}.png`;
+      const filename = `devote-penance-proof-${getTodayKey()}.png`;
       const file = new File([blob], filename, { type: 'image/png' });
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
           await navigator.share({
-            title: 'Penance Completed — The Boibible',
+            title: 'Penance Completed — Devote',
             files: [file]
           });
           return;
@@ -1522,7 +1522,7 @@
     try {
       const blob = await renderCheckinCardBlob(dateKey);
       if (!blob) throw new Error('Could not generate card');
-      const filename = `boibible-checkin-${dateKey}.png`;
+      const filename = `devote-checkin-${dateKey}.png`;
       const file = new File([blob], filename, { type: 'image/png' });
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -1778,7 +1778,7 @@
   }
 
   async function shareText(title, bodyText) {
-    const fullText = `${String(bodyText).trim()}\n\n— The Boibible\n${getCleanAppUrl()}`;
+    const fullText = `${String(bodyText).trim()}\n\n— Devote\n${getCleanAppUrl()}`;
     if (navigator.share) {
       try {
         await navigator.share({ title, text: fullText });
@@ -1824,12 +1824,12 @@
     if (encHash) {
       const url = `${getCleanAppUrl()}${encHash}`;
       ok = await shareWithImportLink({
-        title: `Confession [${conf.category || 'Confession'}] — The Boibible`,
+        title: `Confession [${conf.category || 'Confession'}] — Devote`,
         previewText: `Confession [${conf.category || 'Confession'}] — Open to read & assign penance`,
         url
       });
     } else {
-      ok = await shareText('Confession — The Boibible', formatConfessionForShare(conf));
+      ok = await shareText('Confession — Devote', formatConfessionForShare(conf));
     }
 
     if (ok && conf.status === 'carried') {
@@ -1855,7 +1855,7 @@
       `────────────────────\n\n` +
       carried.map(formatConfessionForShare).join('\n\n────────────────────\n\n');
 
-    const ok = await shareText('Confessions — The Boibible', bundleText);
+    const ok = await shareText('Confessions — Devote', bundleText);
     if (ok && confirm(`Mark all ${carried.length} carried confession${carried.length === 1 ? '' : 's'} as Confessed?`)) {
       const now = Date.now();
       carried.forEach((c) => {
@@ -2175,7 +2175,7 @@
     ctx.textBaseline = 'top';
     ctx.fillStyle = p.ink;
     ctx.font = '400 38px "DM Serif Display", Georgia, serif';
-    ctx.fillText(isPublic ? 'Daily Devotions' : 'The Boibible', brandOffsetX, y + 4);
+    ctx.fillText(isPublic ? 'Daily Devotions' : 'Devote', brandOffsetX, y + 4);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = p.muted;
@@ -2252,12 +2252,12 @@
 
     ctx.fillStyle = p.muted;
     ctx.font = '600 18px "Inter", sans-serif';
-    ctx.fillText(isPublic ? 'DAILY DEVOTIONS' : 'THE BOIBIBLE', leftX, y + 24);
+    ctx.fillText(isPublic ? 'DAILY DEVOTIONS' : 'DEVOTE', leftX, y + 24);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = p.secondary;
     ctx.font = '500 18px "Inter", sans-serif';
-    ctx.fillText('omegapig-clay.github.io/the-boibible', rightX, y + 24);
+    ctx.fillText('omegapig-clay.github.io/devote', rightX, y + 24);
     ctx.textAlign = 'left';
 
     return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
@@ -2283,17 +2283,17 @@
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '')
         .slice(0, 32) || 'item';
-      const filename = `boibible-${slug}.png`;
+      const filename = `devote-${slug}.png`;
       const file = new File([blob], filename, { type: 'image/png' });
       const byLine = item.assignedBy ? ` (Assigned by ${item.assignedBy})` : '';
       const caption = isMicro
         ? `“${item.text}”\n${url}`
-        : `${item.title}${byLine} — The Boibible\n${url}`;
+        : `${item.title}${byLine} — Devote\n${url}`;
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
           await navigator.share({
-            title: isMicro ? 'The Boibible — Verse' : `The Boibible — ${item.title}`,
+            title: isMicro ? 'Devote — Verse' : `Devote — ${item.title}`,
             text: caption,
             files: [file]
           });
@@ -2320,8 +2320,8 @@
     const url = await buildPrayerImportUrl(prayer);
     const byLine = prayer.assignedBy ? ` (Assigned by ${prayer.assignedBy})` : '';
     await shareWithImportLink({
-      title: `The Boibible — ${prayer.title}`,
-      previewText: `${prayer.title}${byLine} — The Boibible`,
+      title: `Devote — ${prayer.title}`,
+      previewText: `${prayer.title}${byLine} — Devote`,
       url
     });
   }
@@ -2331,7 +2331,7 @@
     const url = await buildAffirmationImportUrl(aff);
     const byLine = aff.assignedBy ? ` — ${aff.assignedBy}` : '';
     await shareWithImportLink({
-      title: 'The Boibible — Verse',
+      title: 'Devote — Verse',
       previewText: `“${aff.text}”${byLine}`,
       url
     });
@@ -2413,8 +2413,8 @@
     const url = `${getCleanAppUrl()}${encHash}`;
     const byText = assignedBy ? ` (by ${assignedBy})` : '';
     const ok = await shareWithImportLink({
-      title: `Penance Assigned${byText} — The Boibible`,
-      previewText: `Penance Assigned${byText} — Tap to accept in The Boibible`,
+      title: `Penance Assigned${byText} — Devote`,
+      previewText: `Penance Assigned${byText} — Tap to accept in Devote`,
       url
     });
     if (ok) {
@@ -2660,15 +2660,15 @@
       `T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
 
     const appUrl = `${window.location.origin}${window.location.pathname}`;
-    const safeDesc = `${description}\\nOpen The Boibible: ${appUrl}`;
+    const safeDesc = `${description}\\nOpen Devote: ${appUrl}`;
 
     return [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//The Boibible//Daily Reminders//EN',
+      'PRODID:-//Devote//Daily Reminders//EN',
       'CALSCALE:GREGORIAN',
       'BEGIN:VEVENT',
-      `UID:${uid}@the-boibible`,
+      `UID:${uid}@devote`,
       `DTSTAMP:${dtStampUtc}`,
       `DTSTART:${dtStartLocal}`,
       'DURATION:PT10M',
@@ -2700,12 +2700,12 @@
     const timeStr = state.settings.prayerReminderTime || '08:00';
     const ics = buildIcsContent({
       uid: 'daily-prayer-reminder',
-      summary: 'The Boibible — Daily Prayer',
+      summary: 'Devote — Daily Prayer',
       description: 'Take a quiet moment for your daily prayer and micro-prayer.',
       timeStr,
       rrule: 'FREQ=DAILY'
     });
-    downloadFile('boibible-daily-prayer.ics', ics, 'text/calendar;charset=utf-8');
+    downloadFile('devote-daily-prayer.ics', ics, 'text/calendar;charset=utf-8');
     showToast('Prayer reminder (.ics) downloaded.');
   }
 
@@ -2726,12 +2726,12 @@
 
     const ics = buildIcsContent({
       uid: 'confession-checkin-reminder',
-      summary: 'The Boibible — Confession Check-In',
+      summary: 'Devote — Confession Check-In',
       description: 'Check in, log what you are carrying, and review any pending resolutions.',
       timeStr,
       rrule
     });
-    downloadFile('boibible-confession-reminder.ics', ics, 'text/calendar;charset=utf-8');
+    downloadFile('devote-confession-reminder.ics', ics, 'text/calendar;charset=utf-8');
     showToast('Confession reminder (.ics) downloaded.');
   }
 
@@ -2749,7 +2749,7 @@
       state.settings.browserNotifsEnabled = true;
       saveState();
       syncSettingsUI();
-      new Notification('The Boibible', { body: 'Local notifications are active.' });
+      new Notification('Devote', { body: 'Local notifications are active.' });
     } else {
       syncSettingsUI();
     }
@@ -2759,7 +2759,7 @@
     if (!state.settings.browserNotifsEnabled) return;
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     if (isConfessionOverdue()) {
-      new Notification('The Boibible', { body: 'Confession check-in is due.' });
+      new Notification('Devote', { body: 'Confession check-in is due.' });
     }
   }
 
@@ -2991,7 +2991,7 @@
 
     if (mode === 'unlock') {
       titleEl.textContent = 'Enter PIN';
-      subEl.textContent = 'Unlock The Boibible';
+      subEl.textContent = 'Unlock Devote';
       cancelBtn.hidden = true;
       spacer.hidden = false;
       forgotBtn.hidden = false;
@@ -3078,13 +3078,13 @@
   // --- Backup Export / Import ---
   function exportBackup() {
     const payload = {
-      app: 'The Boibible',
+      app: 'Devote',
       version: 2,
       exportedAt: new Date().toISOString(),
       data: state
     };
     downloadFile(
-      `the-boibible-backup-${getTodayKey()}.json`,
+      `devote-backup-${getTodayKey()}.json`,
       JSON.stringify(payload, null, 2),
       'application/json'
     );
