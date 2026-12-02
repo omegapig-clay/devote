@@ -3173,10 +3173,12 @@
       showToast(state.settings.autoBlank ? 'Blank screen on app switch ON' : 'Blank screen on app switch OFF');
     });
 
-    // Auto-Blank Privacy Curtain on app/tab switch
+    // Auto-Blank Privacy Curtain on app switch (mobile / touch devices only — desktop stays visible)
     const curtain = document.getElementById('privacy-curtain');
+    const isMobileDevice = () =>
+      window.matchMedia('(pointer: coarse)').matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
     const showCurtain = () => {
-      if (state.settings.autoBlank !== false) curtain.hidden = false;
+      if (state.settings.autoBlank !== false && isMobileDevice()) curtain.hidden = false;
     };
     const hideCurtain = () => {
       curtain.hidden = true;
@@ -3428,11 +3430,20 @@
       }
     });
 
-    // Backup export / import
+    // Backup export / import / reset
     document.getElementById('btn-export').addEventListener('click', exportBackup);
     document.getElementById('input-import').addEventListener('change', (e) => {
       importBackup(e.target.files?.[0]);
       e.target.value = '';
+    });
+    document.getElementById('btn-reset-data').addEventListener('click', () => {
+      if (confirm('Reset all local data? This clears your custom prayers, verses, confessions, reflections, streaks, and PIN on this device.')) {
+        if (confirm('Are you sure? Export a JSON backup first if you want to keep a copy.')) {
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(LEGACY_STORAGE_KEY);
+          location.reload();
+        }
+      }
     });
 
     // Keyboard shortcuts (Escape + PIN keypad typing)
