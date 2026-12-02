@@ -1181,11 +1181,18 @@ code {
   font-weight: 600;
 }
 
+@keyframes fadeOpacity {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 /* Quiet Mode Overlay */
 .quiet-overlay {
   position: fixed;
-  inset: 0;
-  height: 100dvh;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 100;
   background: var(--bg);
   background-image: var(--bg-glow);
@@ -1193,8 +1200,8 @@ code {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   display: block;
-  padding: 84px 22px 84px;
-  animation: fadeIn 0.25s ease;
+  padding: 76px 22px 84px;
+  animation: fadeOpacity 0.2s ease;
 }
 
 .quiet-exit {

@@ -584,14 +584,14 @@
             ` : ''}
           </div>
           <div class="prayer-item-buttons">
-            <button class="text-btn" data-action="share" type="button">Share link</button>
+            <button class="text-btn" data-action="share" type="button">Share</button>
             <button class="text-btn" data-action="read" type="button">Read now</button>
             <button class="ghost-btn btn-sm" data-action="edit" type="button">Edit</button>
           </div>
         </div>
       `;
 
-      card.querySelector('[data-action="share"]').addEventListener('click', () => sharePrayerLink(prayer));
+      card.querySelector('[data-action="share"]').addEventListener('click', () => sharePrayerText(prayer));
       card.querySelector('[data-action="edit"]').addEventListener('click', () => openPrayerModal(prayer));
       card.querySelector('[data-action="read"]').addEventListener('click', () => {
         const activeList = getActivePrayers();
@@ -1032,64 +1032,112 @@
     }
   }
 
-  // --- Shareable Prayer Links (#share=<base64url>) ---
-  function encodeBase64Url(str) {
-    const bytes = new TextEncoder().encode(str);
+  // --- Shareable Prayers (Clean Text + Compact Compressed Import Links) ---
+  function bytesToBase64Url(bytes) {
     let binary = '';
     bytes.forEach((b) => { binary += String.fromCharCode(b); });
     return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
 
-  function decodeBase64Url(b64) {
+  function base64UrlToBytes(b64) {
     const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
     const binary = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + pad);
     const bytes = new Uint8Array(binary.length);
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return new TextDecoder().decode(bytes);
+    return bytes;
+  }
+
+  function encodeBase64Url(str) {
+    return bytesToBase64Url(new TextEncoder().encode(str));
+  }
+
+  function decodeBase64Url(b64) {
+    return new TextDecoder().decode(base64UrlToBytes(b64));
+  }
+
+  async function compressToBase64Url(str) {
+    if (typeof CompressionStream === 'undefined') return null;
+    const stream = new Blob([str]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    const buf = await new Response(stream).arrayBuffer();
+    return bytesToBase64Url(new Uint8Array(buf));
+  }
+
+  async function decompressFromBase64Url(b64) {
+    if (typeof DecompressionStream === 'undefined') return null;
+    const bytes = base64UrlToBytes(b64);
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return await new Response(stream).text();
+  }
+
+  function isUneditedBasePrayer(prayer) {
+    if (!prayer || !prayer.isBase) return false;
+    const baseMatch = (BASE.prayers || []).find((bp) => bp.id === prayer.id);
+    return Boolean(baseMatch && baseMatch.title === prayer.title && baseMatch.body === prayer.body);
+  }
+
+  async function sharePrayerText(prayer) {
+    if (!prayer) return;
+    const baseUrl = `${window.location.origin}${window.location.pathname}`;
+    const shortUrl = isUneditedBasePrayer(prayer) ? `${baseUrl}#b=${encodeURIComponent(prayer.id)}` : baseUrl;
+    const text = `${prayer.title}\n\n${prayer.body}\n\n— The Boibible (${shortUrl})`;
+    await shareText(`The Boibible — ${prayer.title}`, text);
   }
 
   async function sharePrayerLink(prayer) {
     if (!prayer) return;
-    const payload = encodeBase64Url(JSON.stringify({
-      t: prayer.title,
-      g: prayer.tag || '',
-      b: prayer.body
-    }));
     const baseUrl = `${window.location.origin}${window.location.pathname}`;
-    const url = `${baseUrl}#share=${payload}`;
+    let url;
 
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: `The Boibible — ${prayer.title}`,
-          text: `Add "${prayer.title}" to The Boibible:`,
-          url
-        });
-        return;
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
-      }
+    if (isUneditedBasePrayer(prayer)) {
+      url = `${baseUrl}#b=${encodeURIComponent(prayer.id)}`;
+    } else {
+      const json = JSON.stringify({
+        t: prayer.title,
+        g: prayer.tag || '',
+        b: prayer.body
+      });
+      const compressed = await compressToBase64Url(json).catch(() => null);
+      url = compressed ? `${baseUrl}#z=${compressed}` : `${baseUrl}#share=${encodeBase64Url(json)}`;
     }
+
     try {
       await navigator.clipboard.writeText(url);
-      showToast('Shareable prayer link copied!');
+      showToast('Compact import link copied!');
     } catch {
-      prompt('Copy this shareable prayer link:', url);
+      prompt('Copy this prayer import link:', url);
     }
   }
 
-  function checkIncomingSharedPrayer() {
+  async function checkIncomingSharedPrayer() {
     const hash = window.location.hash || '';
-    if (!hash.startsWith('#share=')) return;
+    if (!hash) return;
     try {
-      const encoded = hash.slice('#share='.length);
-      const parsed = JSON.parse(decodeBase64Url(encoded));
+      if (hash.startsWith('#b=')) {
+        const id = decodeURIComponent(hash.slice('#b='.length));
+        const bp = (BASE.prayers || []).find((p) => p.id === id);
+        if (bp) {
+          pendingSharedPrayer = { title: bp.title, tag: bp.tag || '', body: bp.body };
+          renderBanners();
+        }
+        return;
+      }
+
+      let rawJson = null;
+      if (hash.startsWith('#z=')) {
+        rawJson = await decompressFromBase64Url(hash.slice('#z='.length));
+      } else if (hash.startsWith('#share=')) {
+        rawJson = decodeBase64Url(hash.slice('#share='.length));
+      }
+      if (!rawJson) return;
+
+      const parsed = JSON.parse(rawJson);
       if (parsed && typeof parsed.t === 'string' && typeof parsed.b === 'string') {
         pendingSharedPrayer = {
           title: parsed.t.slice(0, 100),
           tag: typeof parsed.g === 'string' ? parsed.g.slice(0, 32) : '',
           body: parsed.b.slice(0, 4000)
         };
+        renderBanners();
       }
     } catch {
       pendingSharedPrayer = null;
@@ -1252,6 +1300,7 @@
     document.getElementById('input-prayer-active').checked = prayer ? prayer.active !== false : true;
     document.getElementById('prayer-modal-title').textContent = prayer ? 'Edit Prayer' : 'New Prayer';
     document.getElementById('btn-delete-prayer').hidden = !prayer;
+    document.getElementById('btn-copy-prayer-link').hidden = !prayer;
     document.getElementById('prayer-modal').hidden = false;
     document.getElementById('input-prayer-title').focus();
   }
@@ -1665,7 +1714,7 @@
     document.getElementById('btn-quiet-checkin').addEventListener('click', toggleTodayCheckin);
     document.getElementById('btn-share-today-prayer').addEventListener('click', () => {
       const { prayer } = getDisplayedTodayPrayer();
-      if (prayer) sharePrayerLink(prayer);
+      if (prayer) sharePrayerText(prayer);
     });
     document.getElementById('btn-edit-today-prayer').addEventListener('click', () => {
       const { prayer } = getDisplayedTodayPrayer();
@@ -1730,6 +1779,11 @@
     document.getElementById('btn-close-prayer-modal').addEventListener('click', () => { document.getElementById('prayer-modal').hidden = true; });
     document.getElementById('btn-cancel-prayer').addEventListener('click', () => { document.getElementById('prayer-modal').hidden = true; });
     document.getElementById('btn-delete-prayer').addEventListener('click', deleteCurrentPrayer);
+    document.getElementById('btn-copy-prayer-link').addEventListener('click', () => {
+      const id = document.getElementById('edit-prayer-id').value;
+      const prayer = state.prayers.find((p) => p.id === id);
+      if (prayer) sharePrayerLink(prayer);
+    });
     document.getElementById('prayer-modal').addEventListener('click', (e) => { if (e.target.id === 'prayer-modal') e.target.hidden = true; });
 
     // Micro-Prayer modal
@@ -1882,6 +1936,12 @@
   }
 
   if ('serviceWorker' in navigator) {
+    let swReloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (swReloading) return;
+      swReloading = true;
+      window.location.reload();
+    });
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 })();

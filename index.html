@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
 </head>
 <body>
   <div class="app-shell">
@@ -122,7 +122,7 @@
               <span class="checkin-label">Mark as read today</span>
             </button>
             <div class="prayer-footer-links">
-              <button class="text-btn" id="btn-share-today-prayer" type="button" title="Copy shareable prayer link">Share link</button>
+              <button class="text-btn" id="btn-share-today-prayer" type="button" title="Share prayer">Share</button>
               <button class="text-btn" id="btn-edit-today-prayer" type="button">Edit</button>
             </div>
           </div>
@@ -316,7 +316,10 @@
           <span>Include in daily rotation</span>
         </label>
         <div class="modal-actions">
-          <button class="danger-text-btn" id="btn-delete-prayer" type="button" hidden>Delete</button>
+          <div class="inline-controls">
+            <button class="danger-text-btn" id="btn-delete-prayer" type="button" hidden>Delete</button>
+            <button class="text-btn" id="btn-copy-prayer-link" type="button" hidden>Copy Import Link</button>
+          </div>
           <div class="modal-actions-right">
             <button class="ghost-btn" id="btn-cancel-prayer" type="button">Cancel</button>
             <button class="primary-btn" type="submit">Save Prayer</button>
@@ -601,7 +604,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js"></script>
-  <script src="./app.js"></script>
+  <script src="./base-content.js?v=7"></script>
+  <script src="./app.js?v=7"></script>
 </body>
 </html>
