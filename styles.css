@@ -299,6 +299,28 @@ code {
   flex-shrink: 0;
 }
 
+/* Public Reading Mode */
+[data-public="true"] #btn-public-toggle {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--done);
+}
+
+[data-public="true"] .brand-icon,
+[data-public="true"] .about-icon,
+[data-public="true"] .pin-icon,
+[data-public="true"] #app-footer {
+  display: none;
+}
+
+/* Auto-Blank Privacy Curtain */
+.privacy-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: var(--bg);
+}
+
 /* Buttons */
 .icon-btn {
   display: inline-flex;

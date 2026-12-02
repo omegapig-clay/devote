@@ -33,6 +33,8 @@
       fontSize: 'normal',
       rotation: 'cycle',
       bannerDismissed: false,
+      autoBlank: true,
+      publicReading: false,
       pinHash: null,
       prayerReminderTime: '08:00',
       confessionCadence: 'every3', // 'off' | 'daily' | 'every3' | 'weekly'
@@ -348,14 +350,66 @@
     return { streak, total, week };
   }
 
+  const PUBLIC_FAVICON = 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="12" fill="#111520"/><path d="M18 18h10a6 6 0 0 1 4 2 6 6 0 0 1 4-2h10v28H36a5 5 0 0 0-4 2 5 5 0 0 0-4-2H18z" fill="none" stroke="#94A3B8" stroke-width="3.5" stroke-linejoin="round"/></svg>'
+  );
+
+  // Display-only Public Reading Mode filter (never mutates saved prayers)
+  const PUBLIC_REPLACEMENTS = [
+    [/\bomega\s+faggots?\b/gi, 'humble servant'],
+    [/\bfaggots\b/gi, 'servants'],
+    [/\bfaggot\b/gi, 'servant'],
+    [/\bpigs\b/gi, 'servants'],
+    [/\bpig\b/gi, 'servant'],
+    [/\bholes\b/gi, 'spirit'],
+    [/\bhole\b/gi, 'self'],
+    [/\bsirs\b/gi, 'guides'],
+    [/\bsir\b/gi, 'guide'],
+    [/\bmasters\b/gi, 'mentors'],
+    [/\bmaster\b/gi, 'mentor'],
+    [/\bdaddy\b/gi, 'guide']
+  ];
+
+  function matchCase(replacement, original) {
+    if (original === original.toUpperCase() && original !== original.toLowerCase()) {
+      return replacement.toUpperCase();
+    }
+    if (original[0] && original[0] === original[0].toUpperCase()) {
+      return replacement[0].toUpperCase() + replacement.slice(1);
+    }
+    return replacement;
+  }
+
+  function displayPublic(text) {
+    const str = String(text || '');
+    if (!state.settings.publicReading) return str;
+    return PUBLIC_REPLACEMENTS.reduce(
+      (acc, [regex, repl]) => acc.replace(regex, (m) => matchCase(repl, m)),
+      str
+    );
+  }
+
   // --- Appearance ---
   function applyAppearance() {
     const theme = normalizeTheme(state.settings.theme);
+    const isPublic = Boolean(state.settings.publicReading);
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.setAttribute('data-font-size', state.settings.fontSize || 'normal');
+    document.documentElement.setAttribute('data-public', isPublic ? 'true' : 'false');
 
     const meta = document.getElementById('meta-theme-color');
     if (meta) meta.setAttribute('content', THEME_META_COLORS[theme] || '#090B10');
+
+    document.title = isPublic ? 'Daily Devotions' : 'The Boibible — Daily Personal Prayer';
+    document.getElementById('brand-name').textContent = isPublic ? 'Daily Devotions' : 'The Boibible';
+    const favicon = document.getElementById('app-favicon');
+    if (favicon) favicon.setAttribute('href', isPublic ? PUBLIC_FAVICON : './icon.svg');
+
+    const pubBtn = document.getElementById('btn-public-toggle');
+    if (pubBtn) {
+      pubBtn.setAttribute('aria-pressed', String(isPublic));
+      pubBtn.title = isPublic ? 'Public Reading Mode ON (click to turn off)' : 'Toggle Public Reading Mode';
+    }
 
     document.getElementById('btn-lock-now').hidden = !state.settings.pinHash;
   }
@@ -448,13 +502,13 @@
       document.getElementById('today-prayer-tag').textContent = prayer.tag || 'Daily Prayer';
       const todayAssigned = document.getElementById('today-prayer-assigned');
       if (prayer.assignedBy) {
-        todayAssigned.textContent = `Assigned by ${prayer.assignedBy}`;
+        todayAssigned.textContent = `Assigned by ${displayPublic(prayer.assignedBy)}`;
         todayAssigned.hidden = false;
       } else {
         todayAssigned.hidden = true;
       }
-      document.getElementById('today-prayer-title').textContent = prayer.title;
-      document.getElementById('today-prayer-body').textContent = prayer.body;
+      document.getElementById('today-prayer-title').textContent = displayPublic(prayer.title);
+      document.getElementById('today-prayer-body').textContent = displayPublic(prayer.body);
 
       const switcher = document.getElementById('prayer-switcher');
       switcher.hidden = total <= 1;
@@ -463,13 +517,13 @@
       document.getElementById('quiet-tag').textContent = prayer.tag || 'Daily Prayer';
       const quietAssigned = document.getElementById('quiet-assigned');
       if (prayer.assignedBy) {
-        quietAssigned.textContent = `Assigned by ${prayer.assignedBy}`;
+        quietAssigned.textContent = `Assigned by ${displayPublic(prayer.assignedBy)}`;
         quietAssigned.hidden = false;
       } else {
         quietAssigned.hidden = true;
       }
-      document.getElementById('quiet-title').textContent = prayer.title;
-      document.getElementById('quiet-body').textContent = prayer.body;
+      document.getElementById('quiet-title').textContent = displayPublic(prayer.title);
+      document.getElementById('quiet-body').textContent = displayPublic(prayer.body);
     }
 
     // Check-in button state
@@ -525,12 +579,12 @@
     document.getElementById('mantra-tag').textContent = mantra.tag || 'Affirmation';
     const mantraAssigned = document.getElementById('mantra-assigned');
     if (mantra.assignedBy) {
-      mantraAssigned.textContent = `Assigned by ${mantra.assignedBy}`;
+      mantraAssigned.textContent = `Assigned by ${displayPublic(mantra.assignedBy)}`;
       mantraAssigned.hidden = false;
     } else {
       mantraAssigned.hidden = true;
     }
-    document.getElementById('mantra-text').textContent = `“${mantra.text}”`;
+    document.getElementById('mantra-text').textContent = `“${displayPublic(mantra.text)}”`;
     document.getElementById('mantra-count').textContent = `${count} / ${target}`;
     document.getElementById('mantra-hint').textContent = isComplete
       ? '✓ Verse complete — tap to keep going'
@@ -632,11 +686,11 @@
       card.innerHTML = `
         <div class="prayer-item-top">
           <div class="prayer-item-title-row">
-            <h2 class="prayer-item-title">${escapeHtml(prayer.title)}</h2>
+            <h2 class="prayer-item-title">${escapeHtml(displayPublic(prayer.title))}</h2>
             ${badges.join('')}
           </div>
         </div>
-        <p class="prayer-item-preview">${escapeHtml(prayer.body)}</p>
+        <p class="prayer-item-preview">${escapeHtml(displayPublic(prayer.body))}</p>
         <div class="prayer-item-actions">
           <div class="prayer-item-order">
             ${canReorder ? `
@@ -713,7 +767,7 @@
             ${badges.join('')}
           </div>
         </div>
-        <p class="prayer-item-preview" style="font-style: italic; color: var(--ink);">“${escapeHtml(aff.text)}”</p>
+        <p class="prayer-item-preview" style="font-style: italic; color: var(--ink);">“${escapeHtml(displayPublic(aff.text))}”</p>
         <div class="prayer-item-actions">
           <div class="prayer-item-order">
             ${canReorder ? `
@@ -902,6 +956,8 @@
       : 'Not set. Stored locally as a SHA-256 hash.';
     document.getElementById('btn-set-pin').textContent = hasPin ? 'Change PIN' : 'Set PIN';
     document.getElementById('btn-remove-pin').hidden = !hasPin;
+    document.getElementById('btn-settings-autoblank').textContent = state.settings.autoBlank !== false ? 'On' : 'Off';
+    document.getElementById('btn-settings-public').textContent = state.settings.publicReading ? 'On' : 'Off';
 
     const notifBtn = document.getElementById('btn-enable-notifs');
     const notifDesc = document.getElementById('notif-status-desc');
@@ -1970,6 +2026,39 @@
     document.getElementById('btn-dismiss-shared').addEventListener('click', dismissSharedPrayer);
 
     // Top-bar quick toggles
+    const togglePublicReading = () => {
+      state.settings.publicReading = !state.settings.publicReading;
+      saveState();
+      renderAll();
+      showToast(state.settings.publicReading ? 'Public Reading Mode ON' : 'Public Reading Mode OFF');
+    };
+    document.getElementById('btn-public-toggle').addEventListener('click', togglePublicReading);
+    document.getElementById('btn-settings-public').addEventListener('click', togglePublicReading);
+
+    document.getElementById('btn-settings-autoblank').addEventListener('click', () => {
+      state.settings.autoBlank = state.settings.autoBlank === false;
+      saveState();
+      syncSettingsUI();
+      showToast(state.settings.autoBlank ? 'Blank screen on app switch ON' : 'Blank screen on app switch OFF');
+    });
+
+    // Auto-Blank Privacy Curtain on app/tab switch
+    const curtain = document.getElementById('privacy-curtain');
+    const showCurtain = () => {
+      if (state.settings.autoBlank !== false) curtain.hidden = false;
+    };
+    const hideCurtain = () => {
+      curtain.hidden = true;
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) showCurtain();
+      else hideCurtain();
+    });
+    window.addEventListener('blur', showCurtain);
+    window.addEventListener('focus', hideCurtain);
+    window.addEventListener('pagehide', showCurtain);
+    window.addEventListener('pageshow', hideCurtain);
+
     document.getElementById('btn-theme-toggle').addEventListener('click', () => {
       const idx = THEMES.indexOf(normalizeTheme(state.settings.theme));
       const next = THEMES[(idx + 1) % THEMES.length];
