@@ -55,6 +55,98 @@
   --backdrop: rgba(0, 0, 0, 0.86);
 }
 
+[data-theme="leather"] {
+  /* Leather-Bound Book (Dark Espresso Leather + Antique Gold) */
+  --bg: #120D0A;
+  --bg-glow: radial-gradient(ellipse 80% 45% at 50% -8%, rgba(200, 155, 84, 0.16), transparent 72%);
+  --bg-subtle: #18110D;
+  --surface: #1C1410;
+  --surface-hover: #261B15;
+  --surface-inset: #150F0B;
+  --border: rgba(200, 155, 84, 0.22);
+  --border-strong: rgba(200, 155, 84, 0.44);
+  --ink: #F4ECE1;
+  --ink-secondary: #BCA995;
+  --ink-muted: #847261;
+  --accent: #C89B54;
+  --accent-strong: #A67934;
+  --accent-soft: rgba(200, 155, 84, 0.15);
+  --accent-hover: #DFB774;
+  --done: #E5C27A;
+  --done-soft: rgba(229, 194, 122, 0.16);
+  --warn: #E59A4B;
+  --warn-soft: rgba(229, 154, 75, 0.15);
+  --danger: #E06C65;
+  --danger-soft: rgba(224, 108, 101, 0.14);
+  --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 18px 44px rgba(0, 0, 0, 0.65);
+  --shadow-glow: 0 0 0 1px rgba(200, 155, 84, 0.22), 0 14px 36px rgba(0, 0, 0, 0.58);
+  --backdrop: rgba(10, 7, 5, 0.82);
+}
+
+/* Leather-Bound Tactile Bookbinding Accents */
+[data-theme="leather"] .prayer-card,
+[data-theme="leather"] .mantra-card {
+  position: relative;
+}
+
+[data-theme="leather"] .prayer-card::before {
+  background: linear-gradient(90deg, transparent, rgba(229, 194, 122, 0.55), transparent);
+}
+
+[data-theme="leather"] .prayer-card::after {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border: 1px dashed rgba(200, 155, 84, 0.2);
+  border-radius: calc(var(--radius-lg) - 6px);
+  pointer-events: none;
+}
+
+[data-theme="leather"] .mantra-card::after {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 1px dashed rgba(200, 155, 84, 0.16);
+  border-radius: calc(var(--radius-lg) - 6px);
+  pointer-events: none;
+}
+
+[data-theme="leather"] .prayer-tag,
+[data-theme="leather"] .prayer-badge.is-tag {
+  border-color: rgba(200, 155, 84, 0.34);
+}
+
+[data-theme="leather"] .primary-btn {
+  border-color: rgba(229, 194, 122, 0.42);
+  color: #160F0B;
+  font-weight: 600;
+  box-shadow: 0 4px 16px rgba(166, 121, 52, 0.28);
+}
+
+[data-theme="leather"] .nav-badge {
+  background: #8B2635;
+  color: #F4ECE1;
+}
+
+[data-theme="leather"] .checkin-btn.is-done {
+  box-shadow: 0 0 16px rgba(229, 194, 122, 0.18);
+}
+
+[data-theme="leather"] .mantra-card.is-complete {
+  border-color: rgba(229, 194, 122, 0.55);
+  box-shadow: 0 0 24px rgba(200, 155, 84, 0.14);
+}
+
+[data-theme="leather"] .day-dot.is-done,
+[data-theme="leather"] .pin-dot.is-filled {
+  box-shadow: 0 0 8px rgba(229, 194, 122, 0.5);
+}
+
+[data-theme="leather"] .alert-banner.is-accent {
+  background: linear-gradient(135deg, rgba(139, 38, 53, 0.24), var(--surface));
+}
+
 [data-font-size="large"] {
   --prayer-size: 1.42rem;
   --prayer-line: 1.85;

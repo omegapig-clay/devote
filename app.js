@@ -4,6 +4,21 @@
   const SHARE_API_URL = 'https://boibible-share.troubull91.workers.dev';
 
   const BASE = window.BOIBIBLE_BASE || { version: 1, prayers: [], affirmations: [] };
+  const THEMES = ['cobalt', 'blackout', 'leather'];
+  const THEME_LABELS = {
+    cobalt: 'Midnight Cobalt',
+    blackout: 'Deep Blackout',
+    leather: 'Leather-Bound'
+  };
+  const THEME_META_COLORS = {
+    cobalt: '#090B10',
+    blackout: '#000000',
+    leather: '#120D0A'
+  };
+
+  function normalizeTheme(t) {
+    return THEMES.includes(t) ? t : 'cobalt';
+  }
 
   const DEFAULT_STATE = {
     baseVersion: 0,
@@ -162,9 +177,7 @@
     };
 
     // Normalize legacy themes if imported
-    if (merged.settings.theme !== 'cobalt' && merged.settings.theme !== 'blackout') {
-      merged.settings.theme = 'cobalt';
-    }
+    merged.settings.theme = normalizeTheme(merged.settings.theme);
 
     // Non-destructive merge of BASE prayers & affirmations
     const dismissed = new Set(merged.dismissedBaseIds);
@@ -337,12 +350,12 @@
 
   // --- Appearance ---
   function applyAppearance() {
-    const theme = state.settings.theme === 'blackout' ? 'blackout' : 'cobalt';
+    const theme = normalizeTheme(state.settings.theme);
     document.documentElement.setAttribute('data-theme', theme);
     document.documentElement.setAttribute('data-font-size', state.settings.fontSize || 'normal');
 
     const meta = document.getElementById('meta-theme-color');
-    if (meta) meta.setAttribute('content', theme === 'blackout' ? '#000000' : '#090B10');
+    if (meta) meta.setAttribute('content', THEME_META_COLORS[theme] || '#090B10');
 
     document.getElementById('btn-lock-now').hidden = !state.settings.pinHash;
   }
@@ -1902,9 +1915,7 @@
             ...(incoming.settings || {})
           }
         };
-        if (state.settings.theme !== 'cobalt' && state.settings.theme !== 'blackout') {
-          state.settings.theme = 'cobalt';
-        }
+        state.settings.theme = normalizeTheme(state.settings.theme);
         todayOffset = 0;
         mantraOffset = 0;
         saveState();
@@ -1960,10 +1971,13 @@
 
     // Top-bar quick toggles
     document.getElementById('btn-theme-toggle').addEventListener('click', () => {
-      state.settings.theme = state.settings.theme === 'cobalt' ? 'blackout' : 'cobalt';
+      const idx = THEMES.indexOf(normalizeTheme(state.settings.theme));
+      const next = THEMES[(idx + 1) % THEMES.length];
+      state.settings.theme = next;
       saveState();
       applyAppearance();
       syncSettingsUI();
+      showToast(`Theme: ${THEME_LABELS[next]}`);
     });
 
     document.getElementById('btn-lock-now').addEventListener('click', () => {
