@@ -90,11 +90,43 @@
     });
   }
 
+  const LITURGICAL_GREETINGS = {
+    morning: [
+      'Morning offering. Bow your head and begin.',
+      'Rise in devotion. Honor those above you.',
+      'Present yourself. Begin the day clean.'
+    ],
+    afternoon: [
+      'Stay faithful in the small things.',
+      'Hold your place. Serve without excuse.',
+      'Midday watch. Keep your spirit moldable.'
+    ],
+    evening: [
+      'Evening vespers. Kneel and give account.',
+      'Bring what you carried to the altar.',
+      'Lay down your pride before the night.'
+    ],
+    night: [
+      'Night watch. Rest so you can serve tomorrow.',
+      'Keep the vigil. Quiet your mind.',
+      'All is quiet. Tend the vessel for morning.'
+    ]
+  };
+
   function getGreeting(date = new Date()) {
     const h = date.getHours();
-    if (h < 12) return 'Good morning';
-    if (h < 17) return 'Good afternoon';
-    return 'Good evening';
+    if (state.settings.discreetMode) {
+      if (h < 12) return 'Good morning';
+      if (h < 17) return 'Good afternoon';
+      return 'Good evening';
+    }
+    const bucket =
+      h >= 5 && h < 12 ? LITURGICAL_GREETINGS.morning :
+      h >= 12 && h < 17 ? LITURGICAL_GREETINGS.afternoon :
+      h >= 17 && h < 22 ? LITURGICAL_GREETINGS.evening :
+      LITURGICAL_GREETINGS.night;
+    const idx = ((getLocalDayNumber(date) % bucket.length) + bucket.length) % bucket.length;
+    return bucket[idx];
   }
 
   // --- Persistence & Non-Destructive Base Content Sync ---
@@ -1970,6 +2002,7 @@
       document.querySelectorAll('.discreet-target.is-revealed').forEach((el) => el.classList.remove('is-revealed'));
       saveState();
       applyAppearance();
+      renderToday();
       renderLibrary();
       syncSettingsUI();
       showToast(state.settings.discreetMode ? 'Discreet Mode ON — tap any card to peek' : 'Discreet Mode OFF');
