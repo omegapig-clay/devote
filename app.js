@@ -2007,21 +2007,22 @@
   }
 
   async function shareWithImportLink({ title, previewText, url }) {
+    const combinedText = `${previewText}\n${url}`;
     if (navigator.share) {
       try {
-        await navigator.share({ title, text: previewText, url });
+        // Embed url directly inside text so apps like Telegram never drop the separate url field
+        await navigator.share({ title, text: combinedText });
         return true;
       } catch (err) {
         if (err && err.name === 'AbortError') return false;
       }
     }
-    const clipboardText = `${previewText}\n${url}`;
     try {
-      await navigator.clipboard.writeText(clipboardText);
+      await navigator.clipboard.writeText(combinedText);
       showToast('Share link copied!');
       return true;
     } catch {
-      prompt('Copy to share:', clipboardText);
+      prompt('Copy to share:', combinedText);
       return true;
     }
   }
