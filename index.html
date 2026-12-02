@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20" />
+  <link rel="stylesheet" href="./styles.css?v=21" />
 </head>
 <body>
   <div class="app-shell">
@@ -36,10 +36,6 @@
       </nav>
 
       <div class="top-actions">
-        <button class="icon-btn" id="btn-discreet-toggle" type="button" title="Toggle Discreet Mode" aria-label="Toggle Discreet Mode" aria-pressed="false">
-          <svg class="icon-eye-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-          <svg class="icon-eye-closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
-        </button>
         <button class="icon-btn" id="btn-theme-toggle" type="button" title="Switch Midnight Cobalt / Deep Blackout" aria-label="Switch theme">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor" stroke="none"/></svg>
         </button>
@@ -116,8 +112,8 @@
             </div>
           </div>
 
-          <h1 class="prayer-title discreet-target" id="today-prayer-title"></h1>
-          <div class="prayer-body discreet-target" id="today-prayer-body"></div>
+          <h1 class="prayer-title" id="today-prayer-title"></h1>
+          <div class="prayer-body" id="today-prayer-body"></div>
 
           <div class="prayer-card-footer">
             <button class="checkin-btn" id="btn-checkin" type="button">
@@ -157,7 +153,7 @@
           </div>
 
           <button class="mantra-tap-area" id="btn-mantra-tap" type="button" aria-label="Tap to count verse repetition">
-            <p class="mantra-text discreet-target" id="mantra-text"></p>
+            <p class="mantra-text" id="mantra-text"></p>
             <div class="mantra-counter-row">
               <span class="mantra-hint" id="mantra-hint">Tap card to repeat</span>
               <span class="mantra-count-pill" id="mantra-count">0 / 5</span>
@@ -192,7 +188,7 @@
           </div>
           <textarea
             id="reflection-input"
-            class="reflection-input discreet-target"
+            class="reflection-input"
             rows="4"
             placeholder="Write a brief thought, intention, or check-in note for today..."
           ></textarea>
@@ -552,14 +548,6 @@
           </div>
         </div>
 
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Discreet Mode</div>
-            <div class="setting-desc">Blurs confessions &amp; reflections until tapped and renames header to "Daily Notes".</div>
-          </div>
-          <button class="ghost-btn btn-sm" id="btn-settings-discreet" type="button">Off</button>
-        </div>
-
         <hr class="divider" />
 
         <!-- Data Backup -->
@@ -582,7 +570,7 @@
           <div class="about-brand">
             <img src="./icon.svg" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">The Boibible v2.20</div>
+              <div class="setting-label">The Boibible v2.21</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -666,7 +654,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=20"></script>
-  <script src="./app.js?v=20"></script>
+  <script src="./base-content.js?v=21"></script>
+  <script src="./app.js?v=21"></script>
 </body>
 </html>

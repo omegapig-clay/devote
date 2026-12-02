@@ -144,22 +144,11 @@ code {
   box-shadow: 0 0 0 1px var(--border-strong);
 }
 
-[data-discreet="true"] .brand-icon {
-  display: none;
-}
-
 .brand-name {
   font-family: var(--font-display);
   font-size: 1.42rem;
   font-weight: 600;
   letter-spacing: 0.02em;
-}
-
-[data-discreet="true"] .brand-name,
-[data-discreet="true"] .prayer-title,
-[data-discreet="true"] .section-title {
-  font-family: var(--font-sans);
-  letter-spacing: 0;
 }
 
 .nav-tabs {
@@ -215,36 +204,6 @@ code {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
-}
-
-/* Discreet Mode Icon Toggle */
-.icon-eye-closed { display: none; }
-[data-discreet="true"] .icon-eye-open { display: none; }
-[data-discreet="true"] .icon-eye-closed { display: block; }
-[data-discreet="true"] #btn-discreet-toggle {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--done);
-}
-
-/* Discreet Mode Blur & Tap-to-Peek */
-[data-discreet="true"] .discreet-target:not(.is-revealed) {
-  filter: blur(10px);
-  user-select: none;
-  cursor: pointer;
-  transition: filter 0.2s ease;
-}
-
-[data-discreet="true"] .discreet-target.is-revealed {
-  filter: none;
-  transition: filter 0.2s ease;
-}
-
-[data-discreet="true"] .assigned-pill,
-[data-discreet="true"] .about-icon,
-[data-discreet="true"] .pin-icon,
-[data-discreet="true"] #app-footer {
-  display: none;
 }
 
 /* Buttons */
