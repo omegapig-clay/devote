@@ -6,7 +6,7 @@
  * own edits, custom prayers, reflections, or confessions.
  */
 window.BOIBIBLE_BASE = {
-  version: 3,
+  version: 4,
 
   prayers: [
     {
@@ -38,7 +38,7 @@ window.BOIBIBLE_BASE = {
   affirmations: [
     {
       id: 'base-aff-1',
-      text: 'I own my mistakes and strive to serve better',
+      text: 'This pig owns its mistakes and strives to serve better',
       tag: 'Accountability',
       targetReps: 5,
       active: true,
@@ -47,7 +47,7 @@ window.BOIBIBLE_BASE = {
     },
     {
       id: 'base-aff-2',
-      text: 'Discipline brings me peace, structure sets my mind free',
+      text: 'Discipline brings this pig peace, structure sets its mind free',
       tag: 'Discipline',
       targetReps: 5,
       active: true,
@@ -56,7 +56,7 @@ window.BOIBIBLE_BASE = {
     },
     {
       id: 'base-aff-3',
-      text: 'Remove pride and resistance. Help me live only to serve, please, and provide',
+      text: 'Remove pride and resistance. Help this fag live only to serve, please, and provide',
       tag: 'Service',
       targetReps: 5,
       active: true,

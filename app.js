@@ -213,6 +213,12 @@
       }
     });
 
+    const PREV_V3_VERSES = new Set([
+      'I own my mistakes and strive to serve better',
+      'Discipline brings me peace, structure sets my mind free',
+      'Remove pride and resistance. Help me live only to serve, please, and provide'
+    ]);
+
     (BASE.affirmations || []).forEach((ba, idx) => {
       if (dismissed.has(ba.id)) return;
       const existingIdx = merged.affirmations.findIndex((a) => a.id === ba.id);
@@ -223,7 +229,10 @@
           createdAt: Date.now() - (1000 * (10 - idx)),
           updatedAt: Date.now() - (1000 * (10 - idx))
         });
-      } else if (isNewBaseVersion && merged.affirmations[existingIdx].isPlaceholder) {
+      } else if (
+        isNewBaseVersion &&
+        (merged.affirmations[existingIdx].isPlaceholder || PREV_V3_VERSES.has(merged.affirmations[existingIdx].text))
+      ) {
         merged.affirmations[existingIdx] = {
           ...merged.affirmations[existingIdx],
           ...ba,
@@ -361,6 +370,8 @@
     [/\bomega\s+faggots?\b/gi, 'humble servant'],
     [/\bfaggots\b/gi, 'servants'],
     [/\bfaggot\b/gi, 'servant'],
+    [/\bfags\b/gi, 'servants'],
+    [/\bfag\b/gi, 'servant'],
     [/\bpigs\b/gi, 'servants'],
     [/\bpig\b/gi, 'servant'],
     [/\bholes\b/gi, 'spirit'],
