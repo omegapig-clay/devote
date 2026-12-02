@@ -363,7 +363,10 @@
     const shareBanner = document.getElementById('share-import-banner');
     if (pendingSharedPrayer) {
       shareBanner.hidden = false;
-      document.getElementById('share-import-title').textContent = `"${pendingSharedPrayer.title}"`;
+      const label = pendingSharedPrayer.kind === 'micro'
+        ? `“${pendingSharedPrayer.body.slice(0, 48)}${pendingSharedPrayer.body.length > 48 ? '…' : ''}”`
+        : `"${pendingSharedPrayer.title}"`;
+      document.getElementById('share-import-title').textContent = label;
     } else {
       shareBanner.hidden = true;
     }
@@ -667,7 +670,7 @@
       `;
 
       card.querySelector('[data-action="share"]').addEventListener('click', () => {
-        shareText('The Boibible — Micro-Prayer', `“${aff.text}”`);
+        shareAffirmationText(aff);
       });
       card.querySelector('[data-action="edit"]').addEventListener('click', () => openAffirmationModal(aff));
 
@@ -1081,66 +1084,158 @@
     return Boolean(baseMatch && baseMatch.title === prayer.title && baseMatch.body === prayer.body);
   }
 
-  async function sharePrayerText(prayer) {
-    if (!prayer) return;
-    await shareText(`The Boibible — ${prayer.title}`, `${prayer.title}\n\n${prayer.body}`);
+  function isUneditedBaseAffirmation(aff) {
+    if (!aff || !aff.isBase) return false;
+    const baseMatch = (BASE.affirmations || []).find((ba) => ba.id === aff.id);
+    return Boolean(baseMatch && baseMatch.text === aff.text);
   }
 
-  async function sharePrayerLink(prayer) {
-    if (!prayer) return;
-    const baseUrl = `${window.location.origin}${window.location.pathname}`;
-    let url;
-
+  async function buildPrayerImportUrl(prayer) {
+    const baseUrl = getCleanAppUrl();
     if (isUneditedBasePrayer(prayer)) {
-      url = `${baseUrl}#b=${encodeURIComponent(prayer.id)}`;
+      return `${baseUrl}#bp=${encodeURIComponent(prayer.id)}`;
+    }
+    const compact = JSON.stringify([prayer.title, prayer.tag || '', prayer.body]);
+    const compressed = await compressToBase64Url(compact).catch(() => null);
+    return compressed ? `${baseUrl}#zp=${compressed}` : `${baseUrl}#share=${encodeBase64Url(JSON.stringify({ t: prayer.title, g: prayer.tag || '', b: prayer.body }))}`;
+  }
+
+  async function buildAffirmationImportUrl(aff) {
+    const baseUrl = getCleanAppUrl();
+    if (isUneditedBaseAffirmation(aff)) {
+      return `${baseUrl}#ba=${encodeURIComponent(aff.id)}`;
+    }
+    const compact = JSON.stringify([aff.text, aff.tag || '', aff.targetReps || 5]);
+    const compressed = await compressToBase64Url(compact).catch(() => null);
+    return compressed ? `${baseUrl}#za=${compressed}` : `${baseUrl}#za0=${encodeBase64Url(compact)}`;
+  }
+
+  async function shareWithImportLink({ title, previewText, url }) {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, text: previewText, url });
+        return true;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return false;
+      }
+    }
+    const clipboardText = `${previewText}\n\nOpen & add in The Boibible:\n${url}`;
+    try {
+      await navigator.clipboard.writeText(clipboardText);
+      showToast('Copied with import link!');
+      return true;
+    } catch {
+      prompt('Copy to share:', clipboardText);
+      return true;
+    }
+  }
+
+  async function sharePrayerText(prayer) {
+    if (!prayer) return;
+    const url = await buildPrayerImportUrl(prayer);
+    await shareWithImportLink({
+      title: `The Boibible — ${prayer.title}`,
+      previewText: `${prayer.title}\n\n${prayer.body}`,
+      url
+    });
+  }
+
+  async function shareAffirmationText(aff) {
+    if (!aff) return;
+    const url = await buildAffirmationImportUrl(aff);
+    await shareWithImportLink({
+      title: 'The Boibible — Micro-Prayer',
+      previewText: `“${aff.text}”`,
+      url
+    });
+  }
+
+  function openSharedPreviewModal() {
+    if (!pendingSharedPrayer) return;
+    const isMicro = pendingSharedPrayer.kind === 'micro';
+    document.getElementById('shared-preview-kicker').textContent = isMicro ? 'Shared Micro-Prayer' : 'Shared Prayer';
+
+    const tagEl = document.getElementById('shared-preview-tag');
+    if (pendingSharedPrayer.tag) {
+      tagEl.textContent = pendingSharedPrayer.tag;
+      tagEl.hidden = false;
     } else {
-      const json = JSON.stringify({
-        t: prayer.title,
-        g: prayer.tag || '',
-        b: prayer.body
-      });
-      const compressed = await compressToBase64Url(json).catch(() => null);
-      url = compressed ? `${baseUrl}#z=${compressed}` : `${baseUrl}#share=${encodeBase64Url(json)}`;
+      tagEl.hidden = true;
     }
 
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast('Compact import link copied!');
-    } catch {
-      prompt('Copy this prayer import link:', url);
-    }
+    const headingEl = document.getElementById('shared-preview-heading');
+    headingEl.textContent = isMicro ? 'Daily Micro-Prayer' : pendingSharedPrayer.title;
+    headingEl.hidden = isMicro;
+
+    const bodyEl = document.getElementById('shared-preview-body');
+    bodyEl.textContent = isMicro ? `“${pendingSharedPrayer.body}”` : pendingSharedPrayer.body;
+    bodyEl.style.fontStyle = isMicro ? 'italic' : 'normal';
+
+    document.getElementById('input-shared-active').checked = true;
+    document.getElementById('btn-confirm-shared').textContent = isMicro ? 'Add to My Micro-Prayers' : 'Add to My Prayers';
+    document.getElementById('shared-preview-modal').hidden = false;
   }
 
   async function checkIncomingSharedPrayer() {
     const hash = window.location.hash || '';
     if (!hash) return;
     try {
-      if (hash.startsWith('#b=')) {
-        const id = decodeURIComponent(hash.slice('#b='.length));
+      if (hash.startsWith('#bp=') || hash.startsWith('#b=')) {
+        const prefix = hash.startsWith('#bp=') ? '#bp=' : '#b=';
+        const id = decodeURIComponent(hash.slice(prefix.length));
         const bp = (BASE.prayers || []).find((p) => p.id === id);
         if (bp) {
-          pendingSharedPrayer = { title: bp.title, tag: bp.tag || '', body: bp.body };
-          renderBanners();
+          pendingSharedPrayer = { kind: 'prayer', title: bp.title, tag: bp.tag || '', body: bp.body };
         }
-        return;
+      } else if (hash.startsWith('#ba=')) {
+        const id = decodeURIComponent(hash.slice('#ba='.length));
+        const ba = (BASE.affirmations || []).find((a) => a.id === id);
+        if (ba) {
+          pendingSharedPrayer = { kind: 'micro', title: '', tag: ba.tag || '', body: ba.text, targetReps: ba.targetReps || 5 };
+        }
+      } else if (hash.startsWith('#zp=')) {
+        const raw = await decompressFromBase64Url(hash.slice('#zp='.length));
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr) && typeof arr[0] === 'string' && typeof arr[2] === 'string') {
+          pendingSharedPrayer = {
+            kind: 'prayer',
+            title: arr[0].slice(0, 100),
+            tag: typeof arr[1] === 'string' ? arr[1].slice(0, 32) : '',
+            body: arr[2].slice(0, 4000)
+          };
+        }
+      } else if (hash.startsWith('#za=') || hash.startsWith('#za0=')) {
+        const raw = hash.startsWith('#za=')
+          ? await decompressFromBase64Url(hash.slice('#za='.length))
+          : decodeBase64Url(hash.slice('#za0='.length));
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr) && typeof arr[0] === 'string') {
+          pendingSharedPrayer = {
+            kind: 'micro',
+            title: '',
+            tag: typeof arr[1] === 'string' ? arr[1].slice(0, 28) : '',
+            body: arr[0].slice(0, 280),
+            targetReps: Math.max(1, Math.min(99, Number(arr[2]) || 5))
+          };
+        }
+      } else if (hash.startsWith('#z=') || hash.startsWith('#share=')) {
+        const rawJson = hash.startsWith('#z=')
+          ? await decompressFromBase64Url(hash.slice('#z='.length))
+          : decodeBase64Url(hash.slice('#share='.length));
+        const parsed = JSON.parse(rawJson);
+        if (parsed && typeof parsed.t === 'string' && typeof parsed.b === 'string') {
+          pendingSharedPrayer = {
+            kind: 'prayer',
+            title: parsed.t.slice(0, 100),
+            tag: typeof parsed.g === 'string' ? parsed.g.slice(0, 32) : '',
+            body: parsed.b.slice(0, 4000)
+          };
+        }
       }
 
-      let rawJson = null;
-      if (hash.startsWith('#z=')) {
-        rawJson = await decompressFromBase64Url(hash.slice('#z='.length));
-      } else if (hash.startsWith('#share=')) {
-        rawJson = decodeBase64Url(hash.slice('#share='.length));
-      }
-      if (!rawJson) return;
-
-      const parsed = JSON.parse(rawJson);
-      if (parsed && typeof parsed.t === 'string' && typeof parsed.b === 'string') {
-        pendingSharedPrayer = {
-          title: parsed.t.slice(0, 100),
-          tag: typeof parsed.g === 'string' ? parsed.g.slice(0, 32) : '',
-          body: parsed.b.slice(0, 4000)
-        };
+      if (pendingSharedPrayer) {
         renderBanners();
+        if (sessionUnlocked) openSharedPreviewModal();
       }
     } catch {
       pendingSharedPrayer = null;
@@ -1149,26 +1244,46 @@
 
   function acceptSharedPrayer() {
     if (!pendingSharedPrayer) return;
-    state.prayers.push({
-      id: generateId('p'),
-      title: pendingSharedPrayer.title,
-      tag: pendingSharedPrayer.tag,
-      body: pendingSharedPrayer.body,
-      active: true,
-      isBase: false,
-      isPlaceholder: false,
-      createdAt: Date.now(),
-      updatedAt: Date.now()
-    });
+    const active = document.getElementById('input-shared-active')?.checked !== false;
+    const isMicro = pendingSharedPrayer.kind === 'micro';
+
+    if (isMicro) {
+      state.affirmations.push({
+        id: generateId('aff'),
+        text: pendingSharedPrayer.body,
+        tag: pendingSharedPrayer.tag,
+        targetReps: pendingSharedPrayer.targetReps || 5,
+        active,
+        isBase: false,
+        isPlaceholder: false,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      });
+    } else {
+      state.prayers.push({
+        id: generateId('p'),
+        title: pendingSharedPrayer.title,
+        tag: pendingSharedPrayer.tag,
+        body: pendingSharedPrayer.body,
+        active,
+        isBase: false,
+        isPlaceholder: false,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      });
+    }
+
     pendingSharedPrayer = null;
+    document.getElementById('shared-preview-modal').hidden = true;
     history.replaceState(null, '', window.location.pathname + window.location.search);
     saveState();
     renderAll();
-    showToast('Shared prayer added to your library!');
+    showToast(isMicro ? 'Shared micro-prayer added!' : 'Shared prayer added to your rotation!');
   }
 
   function dismissSharedPrayer() {
     pendingSharedPrayer = null;
+    document.getElementById('shared-preview-modal').hidden = true;
     history.replaceState(null, '', window.location.pathname + window.location.search);
     renderBanners();
   }
@@ -1303,7 +1418,6 @@
     document.getElementById('input-prayer-active').checked = prayer ? prayer.active !== false : true;
     document.getElementById('prayer-modal-title').textContent = prayer ? 'Edit Prayer' : 'New Prayer';
     document.getElementById('btn-delete-prayer').hidden = !prayer;
-    document.getElementById('btn-copy-prayer-link').hidden = !prayer;
     document.getElementById('prayer-modal').hidden = false;
     document.getElementById('input-prayer-title').focus();
   }
@@ -1570,6 +1684,7 @@
       if (hashed === state.settings.pinHash) {
         sessionUnlocked = true;
         closePinOverlay();
+        if (pendingSharedPrayer) openSharedPreviewModal();
       } else {
         shakePinDots('Incorrect PIN. Try again.');
       }
@@ -1782,12 +1897,31 @@
     document.getElementById('btn-close-prayer-modal').addEventListener('click', () => { document.getElementById('prayer-modal').hidden = true; });
     document.getElementById('btn-cancel-prayer').addEventListener('click', () => { document.getElementById('prayer-modal').hidden = true; });
     document.getElementById('btn-delete-prayer').addEventListener('click', deleteCurrentPrayer);
-    document.getElementById('btn-copy-prayer-link').addEventListener('click', () => {
-      const id = document.getElementById('edit-prayer-id').value;
-      const prayer = state.prayers.find((p) => p.id === id);
-      if (prayer) sharePrayerLink(prayer);
-    });
     document.getElementById('prayer-modal').addEventListener('click', (e) => { if (e.target.id === 'prayer-modal') e.target.hidden = true; });
+
+    // Shared Preview Modal
+    document.getElementById('btn-confirm-shared').addEventListener('click', acceptSharedPrayer);
+    document.getElementById('btn-decline-shared').addEventListener('click', dismissSharedPrayer);
+    document.getElementById('btn-close-shared-preview').addEventListener('click', dismissSharedPrayer);
+    document.getElementById('shared-preview-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'shared-preview-modal') dismissSharedPrayer();
+    });
+
+    // Force Refresh App button (clears SW & caches without touching localStorage)
+    document.getElementById('btn-force-refresh').addEventListener('click', async () => {
+      try {
+        if ('serviceWorker' in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+        }
+        if ('caches' in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch {}
+      const clean = getCleanAppUrl();
+      window.location.replace(`${clean}?refresh=${Date.now()}`);
+    });
 
     // Micro-Prayer modal
     document.getElementById('affirmation-form').addEventListener('submit', saveAffirmationForm);
@@ -1916,6 +2050,8 @@
           document.getElementById('affirmation-modal').hidden = true;
         } else if (!document.getElementById('confession-modal').hidden) {
           document.getElementById('confession-modal').hidden = true;
+        } else if (!document.getElementById('shared-preview-modal').hidden) {
+          dismissSharedPrayer();
         } else if (!settingsModal.hidden) {
           settingsModal.hidden = true;
         }

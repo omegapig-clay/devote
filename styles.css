@@ -1467,6 +1467,45 @@ code {
   margin-right: 4px;
 }
 
+.about-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+/* Shared Preview Modal */
+.shared-preview-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.shared-preview-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.48rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.shared-preview-body {
+  font-family: var(--font-serif);
+  font-size: 1.12rem;
+  line-height: 1.75;
+  color: var(--ink);
+  white-space: pre-wrap;
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px 18px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
 /* 4-Digit PIN Lock Overlay */
 .pin-overlay {
   position: fixed;

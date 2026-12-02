@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=8" />
+  <link rel="stylesheet" href="./styles.css?v=9" />
 </head>
 <body>
   <div class="app-shell">
@@ -316,10 +316,7 @@
           <span>Include in daily rotation</span>
         </label>
         <div class="modal-actions">
-          <div class="inline-controls">
-            <button class="danger-text-btn" id="btn-delete-prayer" type="button" hidden>Delete</button>
-            <button class="text-btn" id="btn-copy-prayer-link" type="button" hidden>Copy Import Link</button>
-          </div>
+          <button class="danger-text-btn" id="btn-delete-prayer" type="button" hidden>Delete</button>
           <div class="modal-actions-right">
             <button class="ghost-btn" id="btn-cancel-prayer" type="button">Cancel</button>
             <button class="primary-btn" type="submit">Save Prayer</button>
@@ -556,13 +553,17 @@
           <div class="about-brand">
             <img src="./icon.svg" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">The Boibible v2</div>
+              <div class="setting-label">The Boibible v2.9</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
           <div class="credits-grid">
             <div><span class="credit-role">Created by</span> <strong>pigClay</strong></div>
             <div><span class="credit-role">Main influence</span> <strong>Pastor Jay</strong></div>
+          </div>
+          <div class="about-actions">
+            <button class="ghost-btn btn-sm" id="btn-force-refresh" type="button">Force Refresh App</button>
+            <span class="setting-desc">Clears cached app files without deleting your prayers or confessions.</span>
           </div>
         </div>
       </div>
@@ -601,10 +602,37 @@
     </div>
   </div>
 
+  <!-- SHARED PRAYER / MICRO-PRAYER PREVIEW MODAL -->
+  <div class="modal-backdrop" id="shared-preview-modal" hidden aria-modal="true" role="dialog" aria-labelledby="shared-preview-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="prayer-item-title-row">
+          <span class="prayer-tag" id="shared-preview-kicker">Shared Prayer</span>
+          <span class="prayer-badge is-tag" id="shared-preview-tag" hidden></span>
+        </div>
+        <button class="icon-btn icon-btn-sm" id="btn-close-shared-preview" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="shared-preview-content">
+        <h2 class="shared-preview-title" id="shared-preview-heading"></h2>
+        <div class="shared-preview-body" id="shared-preview-body"></div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="input-shared-active" checked />
+          <span>Include in my daily rotation</span>
+        </label>
+      </div>
+      <div class="modal-actions">
+        <div class="modal-actions-right">
+          <button class="ghost-btn" id="btn-decline-shared" type="button">Close</button>
+          <button class="primary-btn" id="btn-confirm-shared" type="button">Add to My Prayers</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=8"></script>
-  <script src="./app.js?v=8"></script>
+  <script src="./base-content.js?v=9"></script>
+  <script src="./app.js?v=9"></script>
 </body>
 </html>
