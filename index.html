@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=30" />
+  <link rel="stylesheet" href="./styles.css?v=31" />
 </head>
 <body>
   <div class="app-shell">
@@ -593,7 +593,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=27" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">The Boibible v2.30</div>
+              <div class="setting-label">The Boibible v2.31</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -674,13 +674,69 @@
     </div>
   </div>
 
+  <!-- CONFESSION REVIEW & ASSIGN PENANCE MODAL (opened from #e=... confession link) -->
+  <div class="modal-backdrop" id="confession-review-modal" hidden aria-modal="true" role="dialog" aria-labelledby="confession-review-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="prayer-item-title-row">
+          <span class="prayer-tag">Confession Received</span>
+          <span class="prayer-badge is-tag" id="review-conf-category"></span>
+        </div>
+        <button class="icon-btn icon-btn-sm" id="btn-close-confession-review" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="shared-preview-content">
+        <span class="confession-time" id="review-conf-time"></span>
+        <div class="shared-preview-body" id="review-conf-body"></div>
+      </div>
+      <form id="penance-reply-form" class="modal-form">
+        <div class="field">
+          <label for="input-reply-penance">Assign Penance / Resolution</label>
+          <textarea id="input-reply-penance" class="text-input prayer-textarea" rows="3" placeholder="e.g., Write 20 lines and repeat Discipline verse 10×..." required maxlength="280"></textarea>
+        </div>
+        <div class="field">
+          <label for="input-reply-assigned">Your Name <span class="field-hint">(Assigned by — optional)</span></label>
+          <input type="text" id="input-reply-assigned" class="text-input" placeholder="e.g., Sir, Master, Pastor Jay" maxlength="60" />
+        </div>
+        <div class="modal-actions">
+          <div class="modal-actions-right">
+            <button class="ghost-btn" id="btn-cancel-confession-review" type="button">Close</button>
+            <button class="primary-btn" type="submit">Send Penance Link</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PENANCE RECEIVED MODAL (opened from #e=... penance reply link) -->
+  <div class="modal-backdrop" id="penance-received-modal" hidden aria-modal="true" role="dialog" aria-labelledby="penance-received-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="prayer-item-title-row">
+          <span class="prayer-tag">Penance Assigned</span>
+          <span class="assigned-pill" id="received-penance-assigned" hidden></span>
+        </div>
+        <button class="icon-btn icon-btn-sm" id="btn-close-penance-received" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="shared-preview-content">
+        <p class="setting-desc" id="received-penance-context" hidden></p>
+        <div class="shared-preview-body" id="received-penance-body"></div>
+      </div>
+      <div class="modal-actions">
+        <div class="modal-actions-right">
+          <button class="ghost-btn" id="btn-decline-penance" type="button">Close</button>
+          <button class="primary-btn" id="btn-accept-penance" type="button">Accept Penance</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- AUTO-BLANK PRIVACY CURTAIN (shown when app/tab loses focus) -->
   <div class="privacy-curtain" id="privacy-curtain" hidden aria-hidden="true"></div>
 
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=30"></script>
-  <script src="./app.js?v=30"></script>
+  <script src="./base-content.js?v=31"></script>
+  <script src="./app.js?v=31"></script>
 </body>
 </html>

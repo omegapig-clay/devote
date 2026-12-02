@@ -58,6 +58,8 @@
   let saveTimer = null;
   let toastTimer = null;
   let pendingSharedPrayer = null;
+  let pendingSharedConfession = null;
+  let pendingSharedPenance = null;
 
   // PIN Overlay Runtime State
   let pinMode = null; // 'unlock' | 'set-first' | 'set-confirm'
@@ -1470,7 +1472,26 @@
   }
 
   async function shareSingleConfession(conf) {
-    const ok = await shareText('Confession — The Boibible', formatConfessionForShare(conf));
+    const encHash = await createEncryptedShareHash({
+      kind: 'confession',
+      confessionId: conf.id,
+      category: conf.category || 'Confession',
+      body: conf.body,
+      createdAt: conf.createdAt || Date.now()
+    });
+
+    let ok = false;
+    if (encHash) {
+      const url = `${getCleanAppUrl()}${encHash}`;
+      ok = await shareWithImportLink({
+        title: `Confession [${conf.category || 'Confession'}] — The Boibible`,
+        previewText: `Confession [${conf.category || 'Confession'}] — Open to read & assign penance`,
+        url
+      });
+    } else {
+      ok = await shareText('Confession — The Boibible', formatConfessionForShare(conf));
+    }
+
     if (ok && conf.status === 'carried') {
       if (confirm('Mark this confession as Confessed?')) {
         conf.status = 'confessed';
@@ -1722,6 +1743,116 @@
     document.getElementById('shared-preview-modal').hidden = false;
   }
 
+  function openConfessionReviewModal() {
+    if (!pendingSharedConfession) return;
+    document.getElementById('review-conf-category').textContent = pendingSharedConfession.category || 'Confession';
+    document.getElementById('review-conf-time').textContent = pendingSharedConfession.createdAt
+      ? formatTimestamp(pendingSharedConfession.createdAt)
+      : '';
+    document.getElementById('review-conf-body').textContent = pendingSharedConfession.body;
+    document.getElementById('input-reply-penance').value = '';
+    document.getElementById('input-reply-assigned').value = '';
+    document.getElementById('confession-review-modal').hidden = false;
+  }
+
+  function closeConfessionReviewModal() {
+    pendingSharedConfession = null;
+    document.getElementById('confession-review-modal').hidden = true;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+
+  async function sendPenanceReply(event) {
+    event.preventDefault();
+    if (!pendingSharedConfession) return;
+    const penance = document.getElementById('input-reply-penance').value.trim();
+    const assignedBy = document.getElementById('input-reply-assigned').value.trim();
+    if (!penance) return;
+
+    const encHash = await createEncryptedShareHash({
+      kind: 'penance',
+      confessionId: pendingSharedConfession.confessionId || '',
+      category: pendingSharedConfession.category || 'Confession',
+      penance,
+      assignedBy
+    });
+
+    if (!encHash) {
+      showToast('Could not create encrypted penance link (check connection).');
+      return;
+    }
+
+    const url = `${getCleanAppUrl()}${encHash}`;
+    const byText = assignedBy ? ` (by ${assignedBy})` : '';
+    const ok = await shareWithImportLink({
+      title: `Penance Assigned${byText} — The Boibible`,
+      previewText: `Penance Assigned${byText} — Tap to accept in The Boibible`,
+      url
+    });
+    if (ok) {
+      closeConfessionReviewModal();
+    }
+  }
+
+  function openPenanceReceivedModal() {
+    if (!pendingSharedPenance) return;
+    const assignedEl = document.getElementById('received-penance-assigned');
+    if (pendingSharedPenance.assignedBy) {
+      assignedEl.textContent = `Assigned by ${pendingSharedPenance.assignedBy}`;
+      assignedEl.hidden = false;
+    } else {
+      assignedEl.hidden = true;
+    }
+
+    const match = state.confessions.find((c) => c.id === pendingSharedPenance.confessionId);
+    const ctxEl = document.getElementById('received-penance-context');
+    if (match) {
+      ctxEl.textContent = `For your [${match.category || 'Confession'}] confession: “${match.body.slice(0, 80)}${match.body.length > 80 ? '…' : ''}”`;
+      ctxEl.hidden = false;
+    } else {
+      ctxEl.textContent = `For [${pendingSharedPenance.category || 'Confession'}] (will be added to your Confessions log).`;
+      ctxEl.hidden = false;
+    }
+
+    document.getElementById('received-penance-body').textContent = pendingSharedPenance.penance;
+    document.getElementById('penance-received-modal').hidden = false;
+  }
+
+  function closePenanceReceivedModal() {
+    pendingSharedPenance = null;
+    document.getElementById('penance-received-modal').hidden = true;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+
+  function acceptReceivedPenance() {
+    if (!pendingSharedPenance) return;
+    const match = state.confessions.find((c) => c.id === pendingSharedPenance.confessionId);
+    if (match) {
+      match.penance = pendingSharedPenance.penance;
+      if (pendingSharedPenance.assignedBy) match.assignedBy = pendingSharedPenance.assignedBy;
+      match.penanceDone = false;
+      if (match.status === 'carried') match.status = 'confessed';
+      match.updatedAt = Date.now();
+    } else {
+      state.confessions.push({
+        id: generateId('conf'),
+        category: pendingSharedPenance.category || 'Confession',
+        status: 'confessed',
+        body: '(Assigned penance)',
+        penance: pendingSharedPenance.penance,
+        assignedBy: pendingSharedPenance.assignedBy || '',
+        penanceDone: false,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      });
+    }
+
+    closePenanceReceivedModal();
+    saveState();
+    renderAll();
+    switchView('confessions');
+    showToast('Penance accepted and added to Confessions.');
+  }
+
   async function checkIncomingSharedPrayer() {
     const hash = window.location.hash || '';
     if (!hash) return;
@@ -1735,6 +1866,26 @@
             const blob = await res.json();
             if (blob && blob.ct && blob.iv) {
               const data = await decryptFromShare(blob.ct, blob.iv, keyB64);
+              if (data && data.kind === 'confession' && typeof data.body === 'string') {
+                pendingSharedConfession = {
+                  confessionId: typeof data.confessionId === 'string' ? data.confessionId : '',
+                  category: typeof data.category === 'string' ? data.category.slice(0, 40) : 'Confession',
+                  body: data.body.slice(0, 5000),
+                  createdAt: Number(data.createdAt) || Date.now()
+                };
+                if (sessionUnlocked) openConfessionReviewModal();
+                return;
+              }
+              if (data && data.kind === 'penance' && typeof data.penance === 'string') {
+                pendingSharedPenance = {
+                  confessionId: typeof data.confessionId === 'string' ? data.confessionId : '',
+                  category: typeof data.category === 'string' ? data.category.slice(0, 40) : 'Confession',
+                  penance: data.penance.slice(0, 280),
+                  assignedBy: typeof data.assignedBy === 'string' ? data.assignedBy.slice(0, 60) : ''
+                };
+                if (sessionUnlocked) openPenanceReceivedModal();
+                return;
+              }
               if (data && typeof data.body === 'string') {
                 pendingSharedPrayer = {
                   kind: data.kind === 'micro' ? 'micro' : 'prayer',
@@ -2272,6 +2423,8 @@
         sessionUnlocked = true;
         closePinOverlay();
         if (pendingSharedPrayer) openSharedPreviewModal();
+        else if (pendingSharedConfession) openConfessionReviewModal();
+        else if (pendingSharedPenance) openPenanceReceivedModal();
       } else {
         shakePinDots('Incorrect PIN. Try again.');
       }
@@ -2526,6 +2679,22 @@
       if (e.target.id === 'shared-preview-modal') dismissSharedPrayer();
     });
 
+    // Confession Review & Penance Reply Modal
+    document.getElementById('penance-reply-form').addEventListener('submit', sendPenanceReply);
+    document.getElementById('btn-close-confession-review').addEventListener('click', closeConfessionReviewModal);
+    document.getElementById('btn-cancel-confession-review').addEventListener('click', closeConfessionReviewModal);
+    document.getElementById('confession-review-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'confession-review-modal') closeConfessionReviewModal();
+    });
+
+    // Penance Received Modal
+    document.getElementById('btn-accept-penance').addEventListener('click', acceptReceivedPenance);
+    document.getElementById('btn-decline-penance').addEventListener('click', closePenanceReceivedModal);
+    document.getElementById('btn-close-penance-received').addEventListener('click', closePenanceReceivedModal);
+    document.getElementById('penance-received-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'penance-received-modal') closePenanceReceivedModal();
+    });
+
     // Force Refresh App button (clears SW & caches without touching localStorage)
     document.getElementById('btn-force-refresh').addEventListener('click', async () => {
       try {
@@ -2671,6 +2840,10 @@
           document.getElementById('confession-modal').hidden = true;
         } else if (!document.getElementById('shared-preview-modal').hidden) {
           dismissSharedPrayer();
+        } else if (!document.getElementById('confession-review-modal').hidden) {
+          closeConfessionReviewModal();
+        } else if (!document.getElementById('penance-received-modal').hidden) {
+          closePenanceReceivedModal();
         } else if (!settingsModal.hidden) {
           settingsModal.hidden = true;
         }
