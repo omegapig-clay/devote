@@ -9,12 +9,12 @@
   <meta name="apple-mobile-web-app-title" content="The Boibible" />
   <title>The Boibible — Daily Personal Prayer</title>
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" id="app-favicon" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=12" />
+  <link rel="stylesheet" href="./styles.css?v=13" />
 </head>
 <body>
   <div class="app-shell">
@@ -27,12 +27,12 @@
 
       <nav class="nav-tabs" aria-label="Main navigation">
         <button class="nav-tab is-active" data-view="today" type="button">Today</button>
-        <button class="nav-tab" data-view="prayers" type="button">Prayers</button>
+        <button class="nav-tab" data-view="prayers" id="nav-tab-prayers" type="button">Prayers</button>
         <button class="nav-tab" data-view="confessions" type="button">
-          <span>Confessions</span>
+          <span id="nav-tab-confessions-label">Confessions</span>
           <span class="nav-badge" id="nav-confessions-badge" hidden>0</span>
         </button>
-        <button class="nav-tab" data-view="journal" type="button">Reflections</button>
+        <button class="nav-tab" data-view="journal" id="nav-tab-journal" type="button">Reflections</button>
       </nav>
 
       <div class="top-actions">
@@ -94,7 +94,7 @@
           </div>
           <button class="ghost-btn" id="btn-quiet-mode" type="button" title="Enter calm reading mode">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-            <span>Quiet Mode</span>
+            <span id="quiet-mode-label">Quiet Mode</span>
           </button>
         </div>
 
@@ -116,8 +116,8 @@
             </div>
           </div>
 
-          <h1 class="prayer-title" id="today-prayer-title"></h1>
-          <div class="prayer-body" id="today-prayer-body"></div>
+          <h1 class="prayer-title discreet-target" id="today-prayer-title"></h1>
+          <div class="prayer-body discreet-target" id="today-prayer-body"></div>
 
           <div class="prayer-card-footer">
             <button class="checkin-btn" id="btn-checkin" type="button">
@@ -142,7 +142,7 @@
         <section class="mantra-card" id="today-mantra-card" aria-label="Daily Affirmation and Micro-Prayer">
           <div class="mantra-top">
             <div class="mantra-label-group">
-              <span class="mantra-kicker">Daily Micro-Prayer</span>
+              <span class="mantra-kicker" id="mantra-kicker">Daily Micro-Prayer</span>
               <span class="prayer-badge is-tag" id="mantra-tag">Grounding</span>
               <span class="assigned-pill" id="mantra-assigned" hidden></span>
             </div>
@@ -157,7 +157,7 @@
           </div>
 
           <button class="mantra-tap-area" id="btn-mantra-tap" type="button" aria-label="Tap to count micro-prayer repetition">
-            <p class="mantra-text" id="mantra-text"></p>
+            <p class="mantra-text discreet-target" id="mantra-text"></p>
             <div class="mantra-counter-row">
               <span class="mantra-hint" id="mantra-hint">Tap card to repeat</span>
               <span class="mantra-count-pill" id="mantra-count">0 / 5</span>
@@ -212,8 +212,8 @@
 
         <!-- Sub-Tabs: Prayers | Micro-Prayers -->
         <div class="sub-tabs" role="tablist" aria-label="Library sections">
-          <button class="sub-tab is-active" data-subtab="prayers" role="tab" aria-selected="true" type="button">Prayers</button>
-          <button class="sub-tab" data-subtab="micro" role="tab" aria-selected="false" type="button">Micro-Prayers</button>
+          <button class="sub-tab is-active" data-subtab="prayers" id="subtab-prayers" role="tab" aria-selected="true" type="button">Prayers</button>
+          <button class="sub-tab" data-subtab="micro" id="subtab-micro" role="tab" aria-selected="false" type="button">Micro-Prayers</button>
         </div>
 
         <!-- Sub-view: Prayers -->
@@ -238,8 +238,8 @@
       <section class="view" id="view-confessions" aria-label="Confessions">
         <div class="section-header">
           <div>
-            <h1 class="section-title">Confessions</h1>
-            <p class="section-subtitle">Get it off your chest. Keep it private, or share when you're ready.</p>
+            <h1 class="section-title" id="confessions-view-title">Confessions</h1>
+            <p class="section-subtitle" id="confessions-view-subtitle">Get it off your chest. Keep it private, or share when you're ready.</p>
           </div>
           <div class="section-header-actions">
             <button class="ghost-btn" id="btn-share-bundle" type="button" hidden>Share Carried (0)</button>
@@ -576,7 +576,7 @@
           <div class="about-brand">
             <img src="./icon.svg" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">The Boibible v2.12</div>
+              <div class="setting-label">The Boibible v2.13</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -660,7 +660,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=12"></script>
-  <script src="./app.js?v=12"></script>
+  <script src="./base-content.js?v=13"></script>
+  <script src="./app.js?v=13"></script>
 </body>
 </html>

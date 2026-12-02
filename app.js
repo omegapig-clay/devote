@@ -311,6 +311,10 @@
     return { streak, total, week };
   }
 
+  const DISCREET_FAVICON = 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#111520"/><rect x="18" y="20" width="28" height="4" rx="2" fill="#94A3B8"/><rect x="18" y="30" width="22" height="4" rx="2" fill="#64748B"/><rect x="18" y="40" width="26" height="4" rx="2" fill="#64748B"/></svg>'
+  );
+
   // --- Appearance & Discreet Mode ---
   function applyAppearance() {
     const theme = state.settings.theme === 'blackout' ? 'blackout' : 'cobalt';
@@ -324,6 +328,21 @@
     const isDiscreet = Boolean(state.settings.discreetMode);
     document.title = isDiscreet ? 'Daily Notes' : 'The Boibible — Daily Personal Prayer';
     document.getElementById('brand-name').textContent = isDiscreet ? 'Daily Notes' : 'The Boibible';
+
+    const favicon = document.getElementById('app-favicon');
+    if (favicon) favicon.setAttribute('href', isDiscreet ? DISCREET_FAVICON : './icon.svg');
+
+    document.getElementById('nav-tab-prayers').textContent = isDiscreet ? 'Notes' : 'Prayers';
+    document.getElementById('nav-tab-confessions-label').textContent = isDiscreet ? 'Log' : 'Confessions';
+    document.getElementById('nav-tab-journal').textContent = isDiscreet ? 'Journal' : 'Reflections';
+    document.getElementById('quiet-mode-label').textContent = isDiscreet ? 'Focus' : 'Quiet Mode';
+    document.getElementById('mantra-kicker').textContent = isDiscreet ? 'Quick Note' : 'Daily Micro-Prayer';
+    document.getElementById('subtab-prayers').textContent = isDiscreet ? 'Notes' : 'Prayers';
+    document.getElementById('subtab-micro').textContent = isDiscreet ? 'Quick Notes' : 'Micro-Prayers';
+    document.getElementById('confessions-view-title').textContent = isDiscreet ? 'Log' : 'Confessions';
+    document.getElementById('confessions-view-subtitle').textContent = isDiscreet
+      ? 'Private entries stored locally on this device.'
+      : "Get it off your chest. Keep it private, or share when you're ready.";
 
     const discreetBtn = document.getElementById('btn-discreet-toggle');
     discreetBtn.setAttribute('aria-pressed', String(isDiscreet));
@@ -531,10 +550,15 @@
     document.getElementById('btn-new-prayer').hidden = isMicro;
     document.getElementById('btn-new-affirmation').hidden = !isMicro;
 
-    document.getElementById('prayers-view-title').textContent = isMicro ? 'Micro-Prayers' : 'Your Prayers';
-    document.getElementById('prayers-view-subtitle').textContent = isMicro
-      ? 'Short daily affirmations & mantras with tap-to-repeat counters.'
-      : 'Active prayers rotate automatically each day.';
+    const isDiscreet = Boolean(state.settings.discreetMode);
+    document.getElementById('prayers-view-title').textContent = isDiscreet
+      ? (isMicro ? 'Quick Notes' : 'Your Notes')
+      : (isMicro ? 'Micro-Prayers' : 'Your Prayers');
+    document.getElementById('prayers-view-subtitle').textContent = isDiscreet
+      ? 'Stored privately on this device.'
+      : (isMicro
+        ? 'Short daily affirmations & mantras with tap-to-repeat counters.'
+        : 'Active prayers rotate automatically each day.');
 
     if (isMicro) {
       renderAffirmationsList();
@@ -604,11 +628,11 @@
       card.innerHTML = `
         <div class="prayer-item-top">
           <div class="prayer-item-title-row">
-            <h2 class="prayer-item-title">${escapeHtml(prayer.title)}</h2>
+            <h2 class="prayer-item-title discreet-target">${escapeHtml(prayer.title)}</h2>
             ${badges.join('')}
           </div>
         </div>
-        <p class="prayer-item-preview">${escapeHtml(prayer.body)}</p>
+        <p class="prayer-item-preview discreet-target">${escapeHtml(prayer.body)}</p>
         <div class="prayer-item-actions">
           <div class="prayer-item-order">
             ${canReorder ? `
@@ -623,6 +647,14 @@
           </div>
         </div>
       `;
+
+      card.querySelectorAll('.discreet-target').forEach((el) => {
+        el.addEventListener('click', () => {
+          if (state.settings.discreetMode) {
+            card.querySelectorAll('.discreet-target').forEach((t) => t.classList.toggle('is-revealed'));
+          }
+        });
+      });
 
       card.querySelector('[data-action="share"]').addEventListener('click', () => sharePrayerText(prayer));
       card.querySelector('[data-action="edit"]').addEventListener('click', () => openPrayerModal(prayer));
@@ -685,7 +717,7 @@
             ${badges.join('')}
           </div>
         </div>
-        <p class="prayer-item-preview" style="font-style: italic; color: var(--ink);">“${escapeHtml(aff.text)}”</p>
+        <p class="prayer-item-preview discreet-target" style="font-style: italic; color: var(--ink);">“${escapeHtml(aff.text)}”</p>
         <div class="prayer-item-actions">
           <div class="prayer-item-order">
             ${canReorder ? `
@@ -699,6 +731,13 @@
           </div>
         </div>
       `;
+
+      const affTextEl = card.querySelector('.discreet-target');
+      if (affTextEl) {
+        affTextEl.addEventListener('click', () => {
+          if (state.settings.discreetMode) affTextEl.classList.toggle('is-revealed');
+        });
+      }
 
       card.querySelector('[data-action="share"]').addEventListener('click', () => {
         shareAffirmationText(aff);
@@ -1928,13 +1967,24 @@
     // Top-bar quick toggles
     const toggleDiscreet = () => {
       state.settings.discreetMode = !state.settings.discreetMode;
+      document.querySelectorAll('.discreet-target.is-revealed').forEach((el) => el.classList.remove('is-revealed'));
       saveState();
       applyAppearance();
+      renderLibrary();
       syncSettingsUI();
-      showToast(state.settings.discreetMode ? 'Discreet Mode ON — tap cards to peek' : 'Discreet Mode OFF');
+      showToast(state.settings.discreetMode ? 'Discreet Mode ON — tap any card to peek' : 'Discreet Mode OFF');
     };
     document.getElementById('btn-discreet-toggle').addEventListener('click', toggleDiscreet);
     document.getElementById('btn-settings-discreet').addEventListener('click', toggleDiscreet);
+
+    // Tap-to-peek on Today's Prayer in Discreet Mode
+    const toggleTodayPrayerPeek = () => {
+      if (!state.settings.discreetMode) return;
+      document.getElementById('today-prayer-title').classList.toggle('is-revealed');
+      document.getElementById('today-prayer-body').classList.toggle('is-revealed');
+    };
+    document.getElementById('today-prayer-title').addEventListener('click', toggleTodayPrayerPeek);
+    document.getElementById('today-prayer-body').addEventListener('click', toggleTodayPrayerPeek);
 
     document.getElementById('btn-theme-toggle').addEventListener('click', () => {
       state.settings.theme = state.settings.theme === 'cobalt' ? 'blackout' : 'cobalt';
@@ -1966,7 +2016,14 @@
     document.getElementById('btn-empty-add').addEventListener('click', () => openPrayerModal(null));
 
     // Mantra card actions
-    document.getElementById('btn-mantra-tap').addEventListener('click', tapMantraCounter);
+    document.getElementById('btn-mantra-tap').addEventListener('click', () => {
+      const textEl = document.getElementById('mantra-text');
+      if (state.settings.discreetMode && !textEl.classList.contains('is-revealed')) {
+        textEl.classList.add('is-revealed');
+        return;
+      }
+      tapMantraCounter();
+    });
     document.getElementById('btn-reset-mantra').addEventListener('click', resetMantraCounter);
     document.getElementById('btn-shuffle-mantra').addEventListener('click', () => {
       mantraOffset++;
