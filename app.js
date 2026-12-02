@@ -1204,20 +1204,48 @@
     return Boolean(baseMatch && baseMatch.text === aff.text);
   }
 
-  async function createShortShareId(payload) {
+  async function encryptForShare(payload) {
+    if (!window.crypto || !window.crypto.subtle) return null;
+    const rawKey = new Uint8Array(16); // 128-bit AES-GCM key (22 Base64URL chars)
+    const iv = new Uint8Array(12);     // 96-bit random IV
+    crypto.getRandomValues(rawKey);
+    crypto.getRandomValues(iv);
+    const cryptoKey = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt']);
+    const plaintext = new TextEncoder().encode(JSON.stringify(payload));
+    const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cryptoKey, plaintext);
+    return {
+      ct: bytesToBase64Url(new Uint8Array(cipherBuf)),
+      iv: bytesToBase64Url(iv),
+      key: bytesToBase64Url(rawKey)
+    };
+  }
+
+  async function decryptFromShare(ctB64, ivB64, keyB64) {
+    if (!window.crypto || !window.crypto.subtle) return null;
+    const rawKey = base64UrlToBytes(keyB64);
+    const iv = base64UrlToBytes(ivB64);
+    const ct = base64UrlToBytes(ctB64);
+    const cryptoKey = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['decrypt']);
+    const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, cryptoKey, ct);
+    return JSON.parse(new TextDecoder().decode(plainBuf));
+  }
+
+  async function createEncryptedShareHash(payload) {
     try {
+      const enc = await encryptForShare(payload);
+      if (!enc) return null;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 4500);
       const res = await fetch(`${SHARE_API_URL}/share`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ct: enc.ct, iv: enc.iv }),
         signal: controller.signal
       });
       clearTimeout(timer);
       if (!res.ok) return null;
       const data = await res.json();
-      return data && typeof data.id === 'string' ? data.id : null;
+      return data && typeof data.id === 'string' ? `#e=${data.id}.${enc.key}` : null;
     } catch {
       return null;
     }
@@ -1228,15 +1256,15 @@
     if (isUneditedBasePrayer(prayer) && !prayer.assignedBy) {
       return `${baseUrl}#bp=${encodeURIComponent(prayer.id)}`;
     }
-    const shortId = await createShortShareId({
+    const encHash = await createEncryptedShareHash({
       kind: 'prayer',
       title: prayer.title,
       tag: prayer.tag || '',
       assignedBy: prayer.assignedBy || '',
       body: prayer.body
     });
-    if (shortId) {
-      return `${baseUrl}#s=${shortId}`;
+    if (encHash) {
+      return `${baseUrl}${encHash}`;
     }
     const compact = JSON.stringify([prayer.title, prayer.tag || '', prayer.body, prayer.assignedBy || '']);
     const compressed = await compressToBase64Url(compact).catch(() => null);
@@ -1248,7 +1276,7 @@
     if (isUneditedBaseAffirmation(aff) && !aff.assignedBy) {
       return `${baseUrl}#ba=${encodeURIComponent(aff.id)}`;
     }
-    const shortId = await createShortShareId({
+    const encHash = await createEncryptedShareHash({
       kind: 'micro',
       title: '',
       tag: aff.tag || '',
@@ -1256,8 +1284,8 @@
       body: aff.text,
       targetReps: aff.targetReps || 5
     });
-    if (shortId) {
-      return `${baseUrl}#s=${shortId}`;
+    if (encHash) {
+      return `${baseUrl}${encHash}`;
     }
     const compact = JSON.stringify([aff.text, aff.tag || '', aff.targetReps || 5, aff.assignedBy || '']);
     const compressed = await compressToBase64Url(compact).catch(() => null);
@@ -1345,21 +1373,25 @@
     const hash = window.location.hash || '';
     if (!hash) return;
     try {
-      if (hash.startsWith('#s=')) {
-        const id = hash.slice('#s='.length).replace(/[^a-z0-9]/gi, '').toLowerCase();
-        if (id) {
+      if (hash.startsWith('#e=')) {
+        const [rawId, keyB64] = hash.slice('#e='.length).split('.');
+        const id = (rawId || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+        if (id && keyB64) {
           const res = await fetch(`${SHARE_API_URL}/share/${id}`);
           if (res.ok) {
-            const data = await res.json();
-            if (data && typeof data.body === 'string') {
-              pendingSharedPrayer = {
-                kind: data.kind === 'micro' ? 'micro' : 'prayer',
-                title: typeof data.title === 'string' ? data.title.slice(0, 120) : '',
-                tag: typeof data.tag === 'string' ? data.tag.slice(0, 40) : '',
-                assignedBy: typeof data.assignedBy === 'string' ? data.assignedBy.slice(0, 60) : '',
-                body: data.body.slice(0, 5000),
-                targetReps: Math.max(1, Math.min(99, Number(data.targetReps) || 5))
-              };
+            const blob = await res.json();
+            if (blob && blob.ct && blob.iv) {
+              const data = await decryptFromShare(blob.ct, blob.iv, keyB64);
+              if (data && typeof data.body === 'string') {
+                pendingSharedPrayer = {
+                  kind: data.kind === 'micro' ? 'micro' : 'prayer',
+                  title: typeof data.title === 'string' ? data.title.slice(0, 120) : '',
+                  tag: typeof data.tag === 'string' ? data.tag.slice(0, 40) : '',
+                  assignedBy: typeof data.assignedBy === 'string' ? data.assignedBy.slice(0, 60) : '',
+                  body: data.body.slice(0, 5000),
+                  targetReps: Math.max(1, Math.min(99, Number(data.targetReps) || 5))
+                };
+              }
             }
           } else {
             showToast('That shared link has expired or could not be found.');

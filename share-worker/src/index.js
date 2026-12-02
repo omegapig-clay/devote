@@ -5,7 +5,8 @@ const ALLOWED_ORIGINS = new Set([
 ]);
 
 const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
-const TTL_SECONDS = 60 * 60 * 24 * 90; // 90 days
+const TTL_SECONDS = 60 * 60 * 24 * 10; // 10 days auto-expiry
+const B64URL_RE = /^[A-Za-z0-9_-]+$/;
 
 function corsHeaders(request) {
   const origin = request.headers.get('Origin') || '';
@@ -48,9 +49,10 @@ export default {
     }
 
     if (request.method === 'GET' && url.pathname === '/') {
-      return jsonResponse(request, { ok: true, service: 'boibible-share' });
+      return jsonResponse(request, { ok: true, service: 'boibible-share', mode: 'e2e-encrypted', ttlDays: 10 });
     }
 
+    // Zero-knowledge endpoint: accepts ONLY opaque AES-GCM ciphertext + IV. Never plaintext.
     if (request.method === 'POST' && url.pathname === '/share') {
       let payload;
       try {
@@ -59,38 +61,28 @@ export default {
         return jsonResponse(request, { error: 'Invalid JSON' }, 400);
       }
 
-      const kind = payload.kind === 'micro' ? 'micro' : 'prayer';
-      const title = typeof payload.title === 'string' ? payload.title.trim().slice(0, 120) : '';
-      const tag = typeof payload.tag === 'string' ? payload.tag.trim().slice(0, 40) : '';
-      const assignedBy = typeof payload.assignedBy === 'string' ? payload.assignedBy.trim().slice(0, 60) : '';
-      const body = typeof payload.body === 'string' ? payload.body.trim().slice(0, 5000) : '';
-      const targetReps = Math.max(1, Math.min(99, Number(payload.targetReps) || 5));
+      const ct = typeof payload.ct === 'string' ? payload.ct : '';
+      const iv = typeof payload.iv === 'string' ? payload.iv : '';
 
-      if (!body || (kind === 'prayer' && !title)) {
-        return jsonResponse(request, { error: 'Missing required fields' }, 400);
+      if (
+        !ct || !iv ||
+        iv.length < 12 || iv.length > 32 ||
+        ct.length < 16 || ct.length > 12000 ||
+        !B64URL_RE.test(ct) || !B64URL_RE.test(iv)
+      ) {
+        return jsonResponse(request, { error: 'Encrypted payload (ct, iv) required' }, 400);
       }
 
       let id = generateShortId(6);
-      // Avoid accidental collision
       if (await env.BOIBIBLE_SHARES.get(id)) {
         id = generateShortId(7);
       }
 
-      const record = {
-        kind,
-        title,
-        tag,
-        assignedBy,
-        body,
-        targetReps,
-        createdAt: Date.now()
-      };
-
-      await env.BOIBIBLE_SHARES.put(id, JSON.stringify(record), {
+      await env.BOIBIBLE_SHARES.put(id, JSON.stringify({ ct, iv }), {
         expirationTtl: TTL_SECONDS
       });
 
-      console.log(JSON.stringify({ event: 'share_created', id, kind }));
+      console.log(JSON.stringify({ event: 'e2e_share_created', id }));
       return jsonResponse(request, { id }, 201);
     }
 
