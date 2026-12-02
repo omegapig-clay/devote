@@ -368,9 +368,9 @@
     document.getElementById('nav-tab-confessions-label').textContent = isDiscreet ? 'Log' : 'Confessions';
     document.getElementById('nav-tab-journal').textContent = isDiscreet ? 'Journal' : 'Reflections';
     document.getElementById('quiet-mode-label').textContent = isDiscreet ? 'Focus' : 'Quiet Mode';
-    document.getElementById('mantra-kicker').textContent = isDiscreet ? 'Quick Note' : 'Daily Micro-Prayer';
+    document.getElementById('mantra-kicker').textContent = isDiscreet ? 'Quick Note' : 'Daily Verse';
     document.getElementById('subtab-prayers').textContent = isDiscreet ? 'Notes' : 'Prayers';
-    document.getElementById('subtab-micro').textContent = isDiscreet ? 'Quick Notes' : 'Micro-Prayers';
+    document.getElementById('subtab-micro').textContent = isDiscreet ? 'Quick Notes' : 'Verses';
     document.getElementById('confessions-view-title').textContent = isDiscreet ? 'Log' : 'Confessions';
     document.getElementById('confessions-view-subtitle').textContent = isDiscreet
       ? 'Private entries stored locally on this device.'
@@ -556,7 +556,7 @@
     document.getElementById('mantra-text').textContent = `“${mantra.text}”`;
     document.getElementById('mantra-count').textContent = `${count} / ${target}`;
     document.getElementById('mantra-hint').textContent = isComplete
-      ? '✓ Mantra complete — tap to keep going'
+      ? '✓ Verse complete — tap to keep going'
       : 'Tap card to repeat';
     document.getElementById('mantra-progress-fill').style.width = `${pct}%`;
   }
@@ -585,11 +585,11 @@
     const isDiscreet = Boolean(state.settings.discreetMode);
     document.getElementById('prayers-view-title').textContent = isDiscreet
       ? (isMicro ? 'Quick Notes' : 'Your Notes')
-      : (isMicro ? 'Micro-Prayers' : 'Your Prayers');
+      : (isMicro ? 'Verses' : 'Your Prayers');
     document.getElementById('prayers-view-subtitle').textContent = isDiscreet
       ? 'Stored privately on this device.'
       : (isMicro
-        ? 'Short daily affirmations & mantras with tap-to-repeat counters.'
+        ? 'Short daily verses with tap-to-repeat counters.'
         : 'Active prayers rotate automatically each day.');
 
     if (isMicro) {
@@ -722,8 +722,8 @@
     if (filtered.length === 0) {
       listEl.innerHTML = `
         <div class="empty-card">
-          <h2>${state.affirmations.length === 0 ? 'No micro-prayers yet' : 'No matching micro-prayers'}</h2>
-          <p>Add short daily affirmations or mantras to repeat on your Today screen.</p>
+          <h2>${state.affirmations.length === 0 ? 'No verses yet' : 'No matching verses'}</h2>
+          <p>Add short daily verses to repeat on your Today screen.</p>
         </div>
       `;
       return;
@@ -739,7 +739,7 @@
       const badges = [];
       if (aff.tag) badges.push(`<span class="prayer-badge is-tag">${escapeHtml(aff.tag)}</span>`);
       if (aff.assignedBy) badges.push(`<span class="assigned-pill">Assigned by ${escapeHtml(aff.assignedBy)}</span>`);
-      badges.push(`<span class="prayer-badge">${aff.targetReps || 5}× mantra</span>`);
+      badges.push(`<span class="prayer-badge">${aff.targetReps || 5}× reps</span>`);
       if (aff.isPlaceholder) badges.push(`<span class="prayer-badge">Placeholder</span>`);
       if (aff.active === false) badges.push(`<span class="prayer-badge">Paused</span>`);
 
@@ -1058,7 +1058,7 @@
     renderTodayMantra();
 
     if (next === (Number(mantra.targetReps) || 5)) {
-      showToast('Mantra repetitions complete.');
+      showToast('Verse repetitions complete.');
     }
   }
 
@@ -1295,7 +1295,7 @@
     if (!aff) return;
     const url = await buildAffirmationImportUrl(aff);
     await shareWithImportLink({
-      title: 'The Boibible — Micro-Prayer',
+      title: 'The Boibible — Verse',
       previewText: `“${aff.text}”`,
       url
     });
@@ -1304,7 +1304,7 @@
   function openSharedPreviewModal() {
     if (!pendingSharedPrayer) return;
     const isMicro = pendingSharedPrayer.kind === 'micro';
-    document.getElementById('shared-preview-kicker').textContent = isMicro ? 'Shared Micro-Prayer' : 'Shared Prayer';
+    document.getElementById('shared-preview-kicker').textContent = isMicro ? 'Shared Verse' : 'Shared Prayer';
 
     const tagEl = document.getElementById('shared-preview-tag');
     if (pendingSharedPrayer.tag) {
@@ -1323,7 +1323,7 @@
     }
 
     const headingEl = document.getElementById('shared-preview-heading');
-    headingEl.textContent = isMicro ? 'Daily Micro-Prayer' : pendingSharedPrayer.title;
+    headingEl.textContent = isMicro ? 'Daily Verse' : pendingSharedPrayer.title;
     headingEl.hidden = isMicro;
 
     const bodyEl = document.getElementById('shared-preview-body');
@@ -1332,7 +1332,7 @@
 
     document.getElementById('input-shared-assigned').value = pendingSharedPrayer.assignedBy || '';
     document.getElementById('input-shared-active').checked = true;
-    document.getElementById('btn-confirm-shared').textContent = isMicro ? 'Add to My Micro-Prayers' : 'Add to My Prayers';
+    document.getElementById('btn-confirm-shared').textContent = isMicro ? 'Add to My Verses' : 'Add to My Prayers';
     document.getElementById('shared-preview-modal').hidden = false;
   }
 
@@ -1462,7 +1462,7 @@
     history.replaceState(null, '', window.location.pathname + window.location.search);
     saveState();
     renderAll();
-    showToast(isMicro ? 'Shared micro-prayer added!' : 'Shared prayer added to your rotation!');
+    showToast(isMicro ? 'Shared verse added!' : 'Shared prayer added to your rotation!');
   }
 
   function dismissSharedPrayer() {
@@ -1673,7 +1673,7 @@
     document.getElementById('input-affirmation-assigned').value = aff ? (aff.assignedBy || '') : '';
     document.getElementById('input-affirmation-reps').value = aff ? (aff.targetReps || 5) : 5;
     document.getElementById('input-affirmation-active').checked = aff ? aff.active !== false : true;
-    document.getElementById('affirmation-modal-title').textContent = aff ? 'Edit Micro-Prayer' : 'New Micro-Prayer';
+    document.getElementById('affirmation-modal-title').textContent = aff ? 'Edit Verse' : 'New Verse';
     document.getElementById('btn-delete-affirmation').hidden = !aff;
     document.getElementById('affirmation-modal').hidden = false;
     document.getElementById('input-affirmation-text').focus();
@@ -1726,7 +1726,7 @@
   function deleteCurrentAffirmation() {
     const id = document.getElementById('edit-affirmation-id').value;
     if (!id) return;
-    if (!confirm('Delete this micro-prayer?')) return;
+    if (!confirm('Delete this verse?')) return;
     const target = state.affirmations.find((a) => a.id === id);
     if (target?.isBase && !state.dismissedBaseIds.includes(id)) {
       state.dismissedBaseIds.push(id);

@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=14" />
+  <link rel="stylesheet" href="./styles.css?v=15" />
 </head>
 <body>
   <div class="app-shell">
@@ -138,16 +138,16 @@
           <button class="primary-btn" id="btn-empty-add" type="button">Write a prayer</button>
         </div>
 
-        <!-- Daily Micro-Prayer / Affirmation Card (below Daily Prayer) -->
-        <section class="mantra-card" id="today-mantra-card" aria-label="Daily Affirmation and Micro-Prayer">
+        <!-- Daily Verse Card (below Daily Prayer) -->
+        <section class="mantra-card" id="today-mantra-card" aria-label="Daily Verse">
           <div class="mantra-top">
             <div class="mantra-label-group">
-              <span class="mantra-kicker" id="mantra-kicker">Daily Micro-Prayer</span>
+              <span class="mantra-kicker" id="mantra-kicker">Daily Verse</span>
               <span class="prayer-badge is-tag" id="mantra-tag">Grounding</span>
               <span class="assigned-pill" id="mantra-assigned" hidden></span>
             </div>
             <div class="mantra-top-actions">
-              <button class="icon-btn icon-btn-sm" id="btn-shuffle-mantra" type="button" title="Shuffle micro-prayer" aria-label="Shuffle micro-prayer">
+              <button class="icon-btn icon-btn-sm" id="btn-shuffle-mantra" type="button" title="Shuffle verse" aria-label="Shuffle verse">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>
               </button>
               <button class="icon-btn icon-btn-sm" id="btn-reset-mantra" type="button" title="Reset repeat counter" aria-label="Reset repeat counter">
@@ -156,7 +156,7 @@
             </div>
           </div>
 
-          <button class="mantra-tap-area" id="btn-mantra-tap" type="button" aria-label="Tap to count micro-prayer repetition">
+          <button class="mantra-tap-area" id="btn-mantra-tap" type="button" aria-label="Tap to count verse repetition">
             <p class="mantra-text discreet-target" id="mantra-text"></p>
             <div class="mantra-counter-row">
               <span class="mantra-hint" id="mantra-hint">Tap card to repeat</span>
@@ -207,13 +207,13 @@
             <p class="section-subtitle" id="prayers-view-subtitle">Active prayers rotate automatically each day.</p>
           </div>
           <button class="primary-btn" id="btn-new-prayer" type="button">+ New Prayer</button>
-          <button class="primary-btn" id="btn-new-affirmation" type="button" hidden>+ New Micro-Prayer</button>
+          <button class="primary-btn" id="btn-new-affirmation" type="button" hidden>+ New Verse</button>
         </div>
 
-        <!-- Sub-Tabs: Prayers | Micro-Prayers -->
+        <!-- Sub-Tabs: Prayers | Verses -->
         <div class="sub-tabs" role="tablist" aria-label="Library sections">
           <button class="sub-tab is-active" data-subtab="prayers" id="subtab-prayers" role="tab" aria-selected="true" type="button">Prayers</button>
-          <button class="sub-tab" data-subtab="micro" id="subtab-micro" role="tab" aria-selected="false" type="button">Micro-Prayers</button>
+          <button class="sub-tab" data-subtab="micro" id="subtab-micro" role="tab" aria-selected="false" type="button">Verses</button>
         </div>
 
         <!-- Sub-view: Prayers -->
@@ -225,10 +225,10 @@
           <div class="prayers-list" id="prayers-list"></div>
         </div>
 
-        <!-- Sub-view: Micro-Prayers / Affirmations -->
+        <!-- Sub-view: Verses -->
         <div id="subview-micro" hidden>
           <div class="library-controls">
-            <input type="search" id="affirmation-search" class="text-input" placeholder="Search micro-prayers or affirmations..." aria-label="Search micro-prayers" />
+            <input type="search" id="affirmation-search" class="text-input" placeholder="Search verses..." aria-label="Search verses" />
           </div>
           <div class="prayers-list" id="affirmations-list"></div>
         </div>
@@ -343,13 +343,13 @@
   <div class="modal-backdrop" id="affirmation-modal" hidden aria-modal="true" role="dialog" aria-labelledby="affirmation-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h2 id="affirmation-modal-title">New Micro-Prayer</h2>
+        <h2 id="affirmation-modal-title">New Verse</h2>
         <button class="icon-btn icon-btn-sm" id="btn-close-affirmation-modal" type="button" aria-label="Close">✕</button>
       </div>
       <form id="affirmation-form" class="modal-form">
         <input type="hidden" id="edit-affirmation-id" />
         <div class="field">
-          <label for="input-affirmation-text">Affirmation / Micro-Prayer</label>
+          <label for="input-affirmation-text">Verse</label>
           <textarea id="input-affirmation-text" class="text-input prayer-textarea" rows="3" placeholder="A short, punchy line to repeat and anchor your focus..." required maxlength="280"></textarea>
         </div>
         <div class="field-row">
@@ -576,7 +576,7 @@
           <div class="about-brand">
             <img src="./icon.svg" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">The Boibible v2.14</div>
+              <div class="setting-label">The Boibible v2.15</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -660,7 +660,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=14"></script>
-  <script src="./app.js?v=14"></script>
+  <script src="./base-content.js?v=15"></script>
+  <script src="./app.js?v=15"></script>
 </body>
 </html>
