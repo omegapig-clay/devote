@@ -1,26 +1,26 @@
 {
   "name": "The Boibible",
   "short_name": "The Boibible",
-  "description": "A personal daily prayer, micro-prayer, and confession sanctuary.",
+  "description": "A personal daily prayer, verse, and confession sanctuary.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#090B10",
-  "theme_color": "#090B10",
+  "background_color": "#09090B",
+  "theme_color": "#09090B",
   "icons": [
     {
-      "src": "./icon-512.png",
+      "src": "./icon-512.png?v=28",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "./apple-touch-icon.png",
+      "src": "./apple-touch-icon.png?v=28",
       "sizes": "180x180",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icon.svg",
+      "src": "./icon.svg?v=28",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
