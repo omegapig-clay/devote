@@ -879,11 +879,17 @@
       const penanceChk = card.querySelector('[data-action="toggle-penance"]');
       if (penanceChk) {
         penanceChk.addEventListener('change', () => {
-          conf.penanceDone = penanceChk.checked;
-          if (conf.penanceDone) {
+          if (penanceChk.checked) {
+            const ok = confirm('Have you honestly completed this penance and are ready to mark it Resolved?');
+            if (!ok) {
+              penanceChk.checked = false;
+              return;
+            }
+            conf.penanceDone = true;
             conf.status = 'resolved';
             conf.resolvedAt = Date.now();
           } else {
+            conf.penanceDone = false;
             conf.resolvedAt = null;
           }
           conf.updatedAt = Date.now();
@@ -894,7 +900,17 @@
       }
 
       card.querySelector('[data-action="status"]').addEventListener('change', (e) => {
-        conf.status = e.target.value;
+        const nextStatus = e.target.value;
+        if (nextStatus === 'resolved' && conf.penance && !conf.penanceDone) {
+          const ok = confirm('Have you honestly completed this penance and are ready to mark it Resolved?');
+          if (!ok) {
+            e.target.value = conf.status;
+            return;
+          }
+          conf.penanceDone = true;
+          conf.resolvedAt = Date.now();
+        }
+        conf.status = nextStatus;
         if (conf.status === 'resolved' && !conf.resolvedAt) conf.resolvedAt = Date.now();
         conf.updatedAt = Date.now();
         saveState();
