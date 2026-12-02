@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=10" />
+  <link rel="stylesheet" href="./styles.css?v=11" />
 </head>
 <body>
   <div class="app-shell">
@@ -576,7 +576,7 @@
           <div class="about-brand">
             <img src="./icon.svg" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">The Boibible v2.10</div>
+              <div class="setting-label">The Boibible v2.11</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -639,6 +639,10 @@
       <div class="shared-preview-content">
         <h2 class="shared-preview-title" id="shared-preview-heading"></h2>
         <div class="shared-preview-body" id="shared-preview-body"></div>
+        <div class="field">
+          <label for="input-shared-assigned">Assigned by <span class="field-hint">(optional — inherited from link or edit here)</span></label>
+          <input type="text" id="input-shared-assigned" class="text-input" placeholder="e.g., Sir, Master, Pastor Jay" maxlength="60" />
+        </div>
         <label class="checkbox-row">
           <input type="checkbox" id="input-shared-active" checked />
           <span>Include in my daily rotation</span>
@@ -656,7 +660,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=10"></script>
-  <script src="./app.js?v=10"></script>
+  <script src="./base-content.js?v=11"></script>
+  <script src="./app.js?v=11"></script>
 </body>
 </html>

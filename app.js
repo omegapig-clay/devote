@@ -1252,6 +1252,7 @@
     bodyEl.textContent = isMicro ? `“${pendingSharedPrayer.body}”` : pendingSharedPrayer.body;
     bodyEl.style.fontStyle = isMicro ? 'italic' : 'normal';
 
+    document.getElementById('input-shared-assigned').value = pendingSharedPrayer.assignedBy || '';
     document.getElementById('input-shared-active').checked = true;
     document.getElementById('btn-confirm-shared').textContent = isMicro ? 'Add to My Micro-Prayers' : 'Add to My Prayers';
     document.getElementById('shared-preview-modal').hidden = false;
@@ -1346,6 +1347,8 @@
   function acceptSharedPrayer() {
     if (!pendingSharedPrayer) return;
     const active = document.getElementById('input-shared-active')?.checked !== false;
+    const assignedInput = document.getElementById('input-shared-assigned');
+    const assignedBy = assignedInput ? assignedInput.value.trim() : (pendingSharedPrayer.assignedBy || '');
     const isMicro = pendingSharedPrayer.kind === 'micro';
 
     if (isMicro) {
@@ -1353,7 +1356,7 @@
         id: generateId('aff'),
         text: pendingSharedPrayer.body,
         tag: pendingSharedPrayer.tag,
-        assignedBy: pendingSharedPrayer.assignedBy || '',
+        assignedBy,
         targetReps: pendingSharedPrayer.targetReps || 5,
         active,
         isBase: false,
@@ -1366,7 +1369,7 @@
         id: generateId('p'),
         title: pendingSharedPrayer.title,
         tag: pendingSharedPrayer.tag,
-        assignedBy: pendingSharedPrayer.assignedBy || '',
+        assignedBy,
         body: pendingSharedPrayer.body,
         active,
         isBase: false,
