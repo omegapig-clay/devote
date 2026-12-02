@@ -403,7 +403,7 @@
     document.title = isPublic ? 'Daily Devotions' : 'The Boibible — Daily Personal Prayer';
     document.getElementById('brand-name').textContent = isPublic ? 'Daily Devotions' : 'The Boibible';
     const favicon = document.getElementById('app-favicon');
-    if (favicon) favicon.setAttribute('href', isPublic ? PUBLIC_FAVICON : './icon.svg');
+    if (favicon) favicon.setAttribute('href', isPublic ? PUBLIC_FAVICON : './icon.svg?v=27');
 
     const pubBtn = document.getElementById('btn-public-toggle');
     if (pubBtn) {

@@ -1,14 +1,14 @@
-const CACHE_NAME = 'boibible-prayer-v26';
+const CACHE_NAME = 'boibible-prayer-v27';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=26',
-  './base-content.js?v=26',
-  './app.js?v=26',
+  './styles.css?v=27',
+  './base-content.js?v=27',
+  './app.js?v=27',
   './manifest.webmanifest',
-  './icon.svg',
+  './icon.svg?v=27',
   './icon-512.png',
-  './apple-touch-icon.png'
+  './apple-touch-icon.png?v=27'
 ];
 
 self.addEventListener('install', (event) => {
