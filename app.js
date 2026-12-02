@@ -903,39 +903,112 @@
     });
   }
 
-  // --- Reflections Journal ---
+  // --- Reflections Journal & Daily Check-In Sharing ---
+  function getDayVerseStats(dateKey) {
+    const dayMap = state.mantraProgress[dateKey];
+    if (!dayMap || typeof dayMap !== 'object') {
+      return { totalReps: 0, versesTouched: 0, versesCompleted: 0 };
+    }
+    let totalReps = 0;
+    let versesTouched = 0;
+    let versesCompleted = 0;
+    Object.entries(dayMap).forEach(([affId, rawCount]) => {
+      const count = Number(rawCount) || 0;
+      if (count > 0) {
+        totalReps += count;
+        versesTouched++;
+        const aff = state.affirmations.find((a) => a.id === affId);
+        const target = Math.max(1, Number(aff?.targetReps) || 5);
+        if (count >= target) versesCompleted++;
+      }
+    });
+    return { totalReps, versesTouched, versesCompleted };
+  }
+
+  async function shareReflectionEntry(dateKey) {
+    const entry = state.checkins[dateKey] || {};
+    const { totalReps, versesTouched, versesCompleted } = getDayVerseStats(dateKey);
+    const note = (entry.note || '').trim();
+    const lines = [`Daily Check-In — ${formatKeyDate(dateKey)}`];
+
+    if (entry.checked) {
+      const prayerName = entry.prayerTitle ? `: ${displayPublic(entry.prayerTitle)}` : '';
+      lines.push(`Prayer: ✓ Read${prayerName}`);
+    } else if (entry.prayerTitle) {
+      lines.push(`Prayer: ○ ${displayPublic(entry.prayerTitle)}`);
+    }
+
+    if (totalReps > 0) {
+      const verseSummary = versesCompleted > 0
+        ? `${totalReps} rep${totalReps === 1 ? '' : 's'} (${versesCompleted} verse${versesCompleted === 1 ? '' : 's'} completed)`
+        : `${totalReps} rep${totalReps === 1 ? '' : 's'} across ${versesTouched} verse${versesTouched === 1 ? '' : 's'}`;
+      lines.push(`Verses: ✓ ${verseSummary}`);
+    } else {
+      lines.push('Verses: 0 reps');
+    }
+
+    if (note) {
+      lines.push('', 'Reflection:', note);
+    }
+
+    await shareText(`Daily Check-In — ${formatKeyDate(dateKey)}`, lines.join('\n'));
+  }
+
   function renderJournal() {
     const listEl = document.getElementById('journal-list');
     listEl.innerHTML = '';
 
-    const entries = Object.entries(state.checkins)
-      .filter(([, val]) => val && (val.checked || (val.note && val.note.trim())))
-      .sort(([a], [b]) => (a < b ? 1 : -1));
+    const allKeys = new Set([
+      ...Object.keys(state.checkins || {}),
+      ...Object.keys(state.mantraProgress || {})
+    ]);
+
+    const entries = Array.from(allKeys)
+      .map((key) => ({
+        key,
+        entry: state.checkins[key] || {},
+        verseStats: getDayVerseStats(key)
+      }))
+      .filter(({ entry, verseStats }) =>
+        Boolean(entry.checked || (entry.note && entry.note.trim()) || verseStats.totalReps > 0)
+      )
+      .sort((a, b) => (a.key < b.key ? 1 : -1));
 
     if (entries.length === 0) {
       listEl.innerHTML = `
         <div class="empty-card">
           <h2>No reflections yet</h2>
-          <p>When you mark a prayer as read or jot down a daily note, it will be kept here.</p>
+          <p>When you mark a prayer as read, repeat verses, or jot down a daily note, it will be kept here.</p>
         </div>
       `;
       return;
     }
 
-    entries.forEach(([key, entry]) => {
+    entries.forEach(({ key, entry, verseStats }) => {
       const card = document.createElement('article');
       card.className = 'journal-entry';
       const hasNote = Boolean(entry.note && entry.note.trim());
+      const badges = [];
+      if (entry.checked) {
+        badges.push(`<span class="prayer-badge is-resolved">✓ Prayer read</span>`);
+      }
+      if (verseStats.totalReps > 0) {
+        const compText = verseStats.versesCompleted > 0 ? ` (${verseStats.versesCompleted} done)` : '';
+        badges.push(`<span class="prayer-badge is-tag">✓ ${verseStats.totalReps} verse rep${verseStats.totalReps === 1 ? '' : 's'}${compText}</span>`);
+      }
+
       card.innerHTML = `
         <div class="journal-entry-head">
           <span class="journal-date">${escapeHtml(formatKeyDate(key))}</span>
-          ${entry.prayerTitle ? `<span class="journal-prayer-ref">${escapeHtml(entry.prayerTitle)}</span>` : ''}
+          ${entry.prayerTitle ? `<span class="journal-prayer-ref">${escapeHtml(displayPublic(entry.prayerTitle))}</span>` : ''}
         </div>
-        ${hasNote
-          ? `<p class="journal-note">${escapeHtml(entry.note.trim())}</p>`
-          : `<p class="journal-checked-only">✓ Prayer read</p>`
-        }
+        ${badges.length > 0 ? `<div class="journal-stats-row">${badges.join('')}</div>` : ''}
+        ${hasNote ? `<p class="journal-note">${escapeHtml(entry.note.trim())}</p>` : ''}
+        <div class="journal-entry-foot">
+          <button class="text-btn" data-action="share-reflection" type="button">Share</button>
+        </div>
       `;
+      card.querySelector('[data-action="share-reflection"]').addEventListener('click', () => shareReflectionEntry(key));
       listEl.appendChild(card);
     });
   }
@@ -2099,8 +2172,11 @@
       renderTodayMantra();
     });
 
-    // Reflection input
+    // Reflection input & share
     document.getElementById('reflection-input').addEventListener('input', (e) => handleReflectionInput(e.target.value));
+    document.getElementById('btn-share-today-reflection').addEventListener('click', () => {
+      shareReflectionEntry(getTodayKey());
+    });
 
     // Quiet mode
     const quietOverlay = document.getElementById('quiet-overlay');

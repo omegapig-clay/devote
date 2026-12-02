@@ -1243,6 +1243,22 @@ code {
   color: var(--done);
 }
 
+.journal-stats-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.journal-entry-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
 /* Empty State */
 .empty-card {
   text-align: center;

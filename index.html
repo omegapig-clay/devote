@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=27" />
+  <link rel="stylesheet" href="./styles.css?v=29" />
 </head>
 <body>
   <div class="app-shell">
@@ -187,7 +187,10 @@
         <section class="reflection-card" aria-label="Daily reflection">
           <div class="reflection-header">
             <label for="reflection-input" class="reflection-title">Today's Reflection</label>
-            <span class="save-status" id="reflection-status">Saved locally</span>
+            <div class="inline-controls">
+              <span class="save-status" id="reflection-status">Saved locally</span>
+              <button class="text-btn" id="btn-share-today-reflection" type="button" title="Share today's check-in & reflection">Share</button>
+            </div>
           </div>
           <textarea
             id="reflection-input"
@@ -590,7 +593,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=27" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">The Boibible v2.28</div>
+              <div class="setting-label">The Boibible v2.29</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -677,7 +680,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=27"></script>
-  <script src="./app.js?v=27"></script>
+  <script src="./base-content.js?v=29"></script>
+  <script src="./app.js?v=29"></script>
 </body>
 </html>
