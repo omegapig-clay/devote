@@ -146,6 +146,13 @@
     const dismissed = new Set(merged.dismissedBaseIds);
     const isNewBaseVersion = (merged.baseVersion || 0) < (BASE.version || 1);
 
+    if (isNewBaseVersion) {
+      const currentBasePrayerIds = new Set((BASE.prayers || []).map((p) => p.id));
+      const currentBaseAffIds = new Set((BASE.affirmations || []).map((a) => a.id));
+      merged.prayers = merged.prayers.filter((p) => !(p.isBase && p.isPlaceholder && !currentBasePrayerIds.has(p.id)));
+      merged.affirmations = merged.affirmations.filter((a) => !(a.isBase && a.isPlaceholder && !currentBaseAffIds.has(a.id)));
+    }
+
     (BASE.prayers || []).forEach((bp, idx) => {
       if (dismissed.has(bp.id)) return;
       const existingIdx = merged.prayers.findIndex((p) => p.id === bp.id);
