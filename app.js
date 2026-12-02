@@ -660,7 +660,7 @@
             ` : ''}
           </div>
           <div class="prayer-item-buttons">
-            <button class="text-btn" data-action="share" type="button">Copy / Share</button>
+            <button class="text-btn" data-action="share" type="button">Share</button>
             <button class="ghost-btn btn-sm" data-action="edit" type="button">Edit</button>
           </div>
         </div>
@@ -962,22 +962,28 @@
     renderTodayMantra();
   }
 
-  // --- Sharing Helpers ---
-  async function shareText(title, text) {
+  // --- Sharing Helpers (Uniform Clean Text + Bare App URL) ---
+  function getCleanAppUrl() {
+    const path = window.location.pathname.replace(/\/index\.html$/, '/');
+    return `${window.location.origin}${path}`;
+  }
+
+  async function shareText(title, bodyText) {
+    const fullText = `${String(bodyText).trim()}\n\n— The Boibible\n${getCleanAppUrl()}`;
     if (navigator.share) {
       try {
-        await navigator.share({ title, text });
+        await navigator.share({ title, text: fullText });
         return true;
       } catch (err) {
         if (err && err.name === 'AbortError') return false;
       }
     }
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(fullText);
       showToast('Copied to clipboard.');
       return true;
     } catch {
-      prompt('Copy this text:', text);
+      prompt('Copy this text:', fullText);
       return true;
     }
   }
@@ -1077,10 +1083,7 @@
 
   async function sharePrayerText(prayer) {
     if (!prayer) return;
-    const baseUrl = `${window.location.origin}${window.location.pathname}`;
-    const shortUrl = isUneditedBasePrayer(prayer) ? `${baseUrl}#b=${encodeURIComponent(prayer.id)}` : baseUrl;
-    const text = `${prayer.title}\n\n${prayer.body}\n\n— The Boibible (${shortUrl})`;
-    await shareText(`The Boibible — ${prayer.title}`, text);
+    await shareText(`The Boibible — ${prayer.title}`, `${prayer.title}\n\n${prayer.body}`);
   }
 
   async function sharePrayerLink(prayer) {
