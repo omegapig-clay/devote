@@ -925,33 +925,320 @@
     return { totalReps, versesTouched, versesCompleted };
   }
 
-  async function shareReflectionEntry(dateKey) {
+  function wrapCanvasText(ctx, text, maxWidth) {
+    const paragraphs = String(text || '').split(/\r?\n/);
+    const lines = [];
+    paragraphs.forEach((para) => {
+      if (!para.trim()) {
+        lines.push('');
+        return;
+      }
+      const words = para.split(/\s+/);
+      let current = '';
+      words.forEach((word) => {
+        const test = current ? `${current} ${word}` : word;
+        if (ctx.measureText(test).width > maxWidth && current) {
+          lines.push(current);
+          current = word;
+        } else {
+          current = test;
+        }
+      });
+      if (current) lines.push(current);
+    });
+    return lines;
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function loadImageSafe(src) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+
+  async function renderCheckinCardBlob(dateKey) {
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready.catch(() => {});
+    }
+
+    const theme = normalizeTheme(state.settings.theme);
+    const isPublic = Boolean(state.settings.publicReading);
+    const palettes = {
+      cobalt: {
+        bg: '#090B10',
+        glow: 'rgba(37, 99, 235, 0.24)',
+        surface: '#111520',
+        inset: '#0C1018',
+        border: 'rgba(59, 130, 246, 0.28)',
+        borderStrong: 'rgba(59, 130, 246, 0.5)',
+        ink: '#ECF2FA',
+        secondary: '#94A3B8',
+        muted: '#64748B',
+        accent: '#38BDF8',
+        stitch: null
+      },
+      blackout: {
+        bg: '#000000',
+        glow: 'rgba(37, 99, 235, 0.16)',
+        surface: '#0A0D14',
+        inset: '#05070B',
+        border: 'rgba(59, 130, 246, 0.3)',
+        borderStrong: 'rgba(96, 165, 250, 0.5)',
+        ink: '#ECF2FA',
+        secondary: '#94A3B8',
+        muted: '#64748B',
+        accent: '#38BDF8',
+        stitch: null
+      },
+      leather: {
+        bg: '#120D0A',
+        glow: 'rgba(200, 155, 84, 0.22)',
+        surface: '#1C1410',
+        inset: '#150F0B',
+        border: 'rgba(200, 155, 84, 0.3)',
+        borderStrong: 'rgba(200, 155, 84, 0.55)',
+        ink: '#F4ECE1',
+        secondary: '#BCA995',
+        muted: '#847261',
+        accent: '#E5C27A',
+        stitch: 'rgba(200, 155, 84, 0.25)'
+      }
+    };
+    const p = palettes[theme] || palettes.cobalt;
+
     const entry = state.checkins[dateKey] || {};
-    const { totalReps, versesTouched, versesCompleted } = getDayVerseStats(dateKey);
+    const { totalReps, versesCompleted } = getDayVerseStats(dateKey);
+    const { streak } = computeRhythm();
     const note = (entry.note || '').trim();
-    const lines = [`Daily Check-In — ${formatKeyDate(dateKey)}`];
+    const prayerTitle = entry.prayerTitle ? displayPublic(entry.prayerTitle) : 'Daily Prayer';
 
-    if (entry.checked) {
-      const prayerName = entry.prayerTitle ? `: ${displayPublic(entry.prayerTitle)}` : '';
-      lines.push(`Prayer: ✓ Read${prayerName}`);
-    } else if (entry.prayerTitle) {
-      lines.push(`Prayer: ○ ${displayPublic(entry.prayerTitle)}`);
+    const W = 1080;
+    const pad = 64;
+    const cardX = pad;
+    const cardW = W - pad * 2;
+    const innerPad = 48;
+
+    // Pre-measure wrapped reflection lines to compute dynamic canvas height
+    const measureCanvas = document.createElement('canvas');
+    const mCtx = measureCanvas.getContext('2d');
+    mCtx.font = '500 32px "Source Serif 4", Georgia, serif';
+    const noteLines = note ? wrapCanvasText(mCtx, note, cardW - innerPad * 2 - 56).slice(0, 18) : [];
+    const noteLineH = 48;
+    const noteBoxH = noteLines.length > 0 ? 74 + noteLines.length * noteLineH + 34 : 0;
+
+    const headerH = 92;
+    const statsH = 148;
+    const footerH = 74;
+    const contentH = headerH + 28 + statsH + (noteBoxH ? 32 + noteBoxH : 0) + 34 + footerH;
+    const H = pad * 2 + innerPad * 2 + contentH;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    // Background + radial glow
+    ctx.fillStyle = p.bg;
+    ctx.fillRect(0, 0, W, H);
+    const grad = ctx.createRadialGradient(W / 2, 0, 40, W / 2, 0, W * 0.72);
+    grad.addColorStop(0, p.glow);
+    grad.addColorStop(1, 'transparent');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Main Card
+    const cardY = pad;
+    const cardH = H - pad * 2;
+    drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 16);
+    ctx.fillStyle = p.surface;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = p.border;
+    ctx.stroke();
+
+    // Subtle stitched inner frame for Leather-Bound theme
+    if (p.stitch) {
+      ctx.save();
+      drawRoundedRect(ctx, cardX + 14, cardY + 14, cardW - 28, cardH - 28, 10);
+      ctx.setLineDash([8, 8]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = p.stitch;
+      ctx.stroke();
+      ctx.restore();
     }
 
-    if (totalReps > 0) {
-      const verseSummary = versesCompleted > 0
-        ? `${totalReps} rep${totalReps === 1 ? '' : 's'} (${versesCompleted} verse${versesCompleted === 1 ? '' : 's'} completed)`
-        : `${totalReps} rep${totalReps === 1 ? '' : 's'} across ${versesTouched} verse${versesTouched === 1 ? '' : 's'}`;
-      lines.push(`Verses: ✓ ${verseSummary}`);
-    } else {
-      lines.push('Verses: 0 reps');
+    // Top shimmer line
+    const shimmer = ctx.createLinearGradient(cardX + 40, 0, cardX + cardW - 40, 0);
+    shimmer.addColorStop(0, 'transparent');
+    shimmer.addColorStop(0.5, p.accent);
+    shimmer.addColorStop(1, 'transparent');
+    ctx.fillStyle = shimmer;
+    ctx.fillRect(cardX + 40, cardY, cardW - 80, 2);
+
+    let y = cardY + innerPad;
+    const leftX = cardX + innerPad;
+    const rightX = cardX + cardW - innerPad;
+
+    // Header: Icon + Brand + Date
+    let brandOffsetX = leftX;
+    if (!isPublic) {
+      const iconImg = await loadImageSafe('./icon.svg?v=28');
+      if (iconImg) {
+        ctx.drawImage(iconImg, leftX, y + 2, 54, 54);
+        brandOffsetX = leftX + 70;
+      }
     }
 
-    if (note) {
-      lines.push('', 'Reflection:', note);
+    ctx.fillStyle = p.ink;
+    ctx.font = '400 40px "DM Serif Display", Georgia, serif';
+    ctx.textBaseline = 'top';
+    ctx.fillText(isPublic ? 'Daily Devotions' : 'The Boibible', brandOffsetX, y + 6);
+
+    ctx.fillStyle = p.muted;
+    ctx.font = '600 18px "Inter", sans-serif';
+    ctx.fillText('DAILY CHECK-IN', brandOffsetX, y + 54);
+
+    // Date on right
+    const dateLabel = formatKeyDate(dateKey).toUpperCase();
+    ctx.textAlign = 'right';
+    ctx.fillStyle = p.secondary;
+    ctx.font = '600 20px "Inter", sans-serif';
+    ctx.fillText(dateLabel, rightX, y + 22);
+    ctx.textAlign = 'left';
+
+    y += headerH + 28;
+
+    // 3-Column Stat Boxes
+    const gap = 18;
+    const boxW = (cardW - innerPad * 2 - gap * 2) / 3;
+    const stats = [
+      {
+        label: 'PRAYER',
+        value: entry.checked ? '✓ Read' : '○ Open',
+        sub: prayerTitle.length > 22 ? prayerTitle.slice(0, 21) + '…' : prayerTitle,
+        highlight: Boolean(entry.checked)
+      },
+      {
+        label: 'VERSES',
+        value: `${totalReps} rep${totalReps === 1 ? '' : 's'}`,
+        sub: versesCompleted > 0 ? `${versesCompleted} completed` : 'In progress',
+        highlight: totalReps > 0
+      },
+      {
+        label: 'RHYTHM',
+        value: `${streak} day${streak === 1 ? '' : 's'}`,
+        sub: 'Current streak',
+        highlight: streak > 0
+      }
+    ];
+
+    stats.forEach((st, idx) => {
+      const bx = leftX + idx * (boxW + gap);
+      drawRoundedRect(ctx, bx, y, boxW, statsH, 10);
+      ctx.fillStyle = p.inset;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = st.highlight ? p.borderStrong : p.border;
+      ctx.stroke();
+
+      ctx.fillStyle = p.muted;
+      ctx.font = '600 17px "Inter", sans-serif';
+      ctx.fillText(st.label, bx + 22, y + 22);
+
+      ctx.fillStyle = st.highlight ? p.accent : p.ink;
+      ctx.font = '400 34px "DM Serif Display", Georgia, serif';
+      ctx.fillText(st.value, bx + 22, y + 54);
+
+      ctx.fillStyle = p.secondary;
+      ctx.font = '500 18px "Inter", sans-serif';
+      ctx.fillText(st.sub, bx + 22, y + 104);
+    });
+
+    y += statsH;
+
+    // Reflection Quote Box
+    if (noteBoxH > 0) {
+      y += 32;
+      drawRoundedRect(ctx, leftX, y, cardW - innerPad * 2, noteBoxH, 10);
+      ctx.fillStyle = p.inset;
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = p.border;
+      ctx.stroke();
+
+      ctx.fillStyle = p.accent;
+      ctx.font = '600 17px "Inter", sans-serif';
+      ctx.fillText('REFLECTION', leftX + 28, y + 24);
+
+      ctx.fillStyle = p.ink;
+      ctx.font = '500 32px "Source Serif 4", Georgia, serif';
+      let lineY = y + 66;
+      noteLines.forEach((line) => {
+        if (line) ctx.fillText(line, leftX + 28, lineY);
+        lineY += noteLineH;
+      });
+      y += noteBoxH;
     }
 
-    await shareText(`Daily Check-In — ${formatKeyDate(dateKey)}`, lines.join('\n'));
+    // Footer divider + stamp
+    y += 34;
+    ctx.fillStyle = p.border;
+    ctx.fillRect(leftX, y, cardW - innerPad * 2, 1.5);
+
+    ctx.fillStyle = p.muted;
+    ctx.font = '600 18px "Inter", sans-serif';
+    ctx.fillText(isPublic ? 'DAILY DEVOTIONS' : 'THE BOIBIBLE', leftX, y + 26);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = p.secondary;
+    ctx.font = '500 18px "Inter", sans-serif';
+    ctx.fillText('omegapig-clay.github.io/the-boibible', rightX, y + 26);
+    ctx.textAlign = 'left';
+
+    return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  }
+
+  async function shareReflectionEntry(dateKey) {
+    try {
+      const blob = await renderCheckinCardBlob(dateKey);
+      if (!blob) throw new Error('Could not generate card');
+      const filename = `boibible-checkin-${dateKey}.png`;
+      const file = new File([blob], filename, { type: 'image/png' });
+
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            title: `Daily Check-In — ${formatKeyDate(dateKey)}`,
+            files: [file]
+          });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Check-In card saved (PNG).');
+    } catch {
+      showToast('Could not generate check-in card.');
+    }
   }
 
   function renderJournal() {
