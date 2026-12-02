@@ -375,6 +375,9 @@
     document.getElementById('confessions-view-subtitle').textContent = isDiscreet
       ? 'Private entries stored locally on this device.'
       : "Get it off your chest. Keep it private, or share when you're ready.";
+    document.getElementById('btn-new-confession').textContent = isDiscreet ? '+ New Entry' : '+ New Confession';
+    document.getElementById('btn-new-prayer').textContent = isDiscreet ? '+ New Note' : '+ New Prayer';
+    document.getElementById('btn-new-affirmation').textContent = isDiscreet ? '+ New Quick Note' : '+ New Verse';
 
     const discreetBtn = document.getElementById('btn-discreet-toggle');
     discreetBtn.setAttribute('aria-pressed', String(isDiscreet));
@@ -1270,10 +1273,10 @@
         if (err && err.name === 'AbortError') return false;
       }
     }
-    const clipboardText = `${previewText}\n\nOpen & add in The Boibible:\n${url}`;
+    const clipboardText = `${previewText}\n${url}`;
     try {
       await navigator.clipboard.writeText(clipboardText);
-      showToast('Copied with import link!');
+      showToast('Share link copied!');
       return true;
     } catch {
       prompt('Copy to share:', clipboardText);
@@ -1284,9 +1287,10 @@
   async function sharePrayerText(prayer) {
     if (!prayer) return;
     const url = await buildPrayerImportUrl(prayer);
+    const byLine = prayer.assignedBy ? ` (Assigned by ${prayer.assignedBy})` : '';
     await shareWithImportLink({
       title: `The Boibible — ${prayer.title}`,
-      previewText: `${prayer.title}\n\n${prayer.body}`,
+      previewText: `${prayer.title}${byLine} — The Boibible`,
       url
     });
   }
@@ -1294,9 +1298,10 @@
   async function shareAffirmationText(aff) {
     if (!aff) return;
     const url = await buildAffirmationImportUrl(aff);
+    const byLine = aff.assignedBy ? ` — ${aff.assignedBy}` : '';
     await shareWithImportLink({
       title: 'The Boibible — Verse',
-      previewText: `“${aff.text}”`,
+      previewText: `“${aff.text}”${byLine}`,
       url
     });
   }
@@ -1603,6 +1608,7 @@
     document.getElementById('input-prayer-active').checked = prayer ? prayer.active !== false : true;
     document.getElementById('prayer-modal-title').textContent = prayer ? 'Edit Prayer' : 'New Prayer';
     document.getElementById('btn-delete-prayer').hidden = !prayer;
+    document.getElementById('btn-copy-prayer-text').hidden = !prayer;
     document.getElementById('prayer-modal').hidden = false;
     document.getElementById('input-prayer-title').focus();
   }
@@ -2112,6 +2118,18 @@
     document.getElementById('btn-close-prayer-modal').addEventListener('click', () => { document.getElementById('prayer-modal').hidden = true; });
     document.getElementById('btn-cancel-prayer').addEventListener('click', () => { document.getElementById('prayer-modal').hidden = true; });
     document.getElementById('btn-delete-prayer').addEventListener('click', deleteCurrentPrayer);
+    document.getElementById('btn-copy-prayer-text').addEventListener('click', async () => {
+      const title = document.getElementById('input-prayer-title').value.trim();
+      const body = document.getElementById('input-prayer-body').value.trim();
+      if (!body) return;
+      const full = title ? `${title}\n\n${body}` : body;
+      try {
+        await navigator.clipboard.writeText(full);
+        showToast('Full prayer text copied.');
+      } catch {
+        prompt('Copy full prayer text:', full);
+      }
+    });
     document.getElementById('prayer-modal').addEventListener('click', (e) => { if (e.target.id === 'prayer-modal') e.target.hidden = true; });
 
     // Shared Preview Modal

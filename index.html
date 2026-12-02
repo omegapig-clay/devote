@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=15" />
+  <link rel="stylesheet" href="./styles.css?v=16" />
 </head>
 <body>
   <div class="app-shell">
@@ -280,7 +280,9 @@
 
   <!-- QUIET READING MODE OVERLAY -->
   <div class="quiet-overlay" id="quiet-overlay" hidden aria-modal="true" role="dialog" aria-label="Quiet reading mode">
-    <button class="quiet-exit" id="btn-quiet-exit" type="button" aria-label="Exit quiet mode">Exit Quiet Mode</button>
+    <div class="quiet-top-bar">
+      <button class="quiet-exit" id="btn-quiet-exit" type="button" aria-label="Exit quiet mode">Exit Quiet Mode</button>
+    </div>
     <div class="quiet-container">
       <div class="prayer-item-title-row" style="margin-bottom: 12px;">
         <p class="quiet-tag" id="quiet-tag" style="margin: 0;"></p>
@@ -329,7 +331,10 @@
           <span>Include in daily rotation</span>
         </label>
         <div class="modal-actions">
-          <button class="danger-text-btn" id="btn-delete-prayer" type="button" hidden>Delete</button>
+          <div class="inline-controls">
+            <button class="danger-text-btn" id="btn-delete-prayer" type="button" hidden>Delete</button>
+            <button class="text-btn" id="btn-copy-prayer-text" type="button" hidden>Copy Full Text</button>
+          </div>
           <div class="modal-actions-right">
             <button class="ghost-btn" id="btn-cancel-prayer" type="button">Cancel</button>
             <button class="primary-btn" type="submit">Save Prayer</button>
@@ -572,11 +577,12 @@
         <hr class="divider" />
 
         <!-- Credits -->
+        <div class="settings-group-title">About</div>
         <div class="about-card">
           <div class="about-brand">
             <img src="./icon.svg" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">The Boibible v2.15</div>
+              <div class="setting-label">The Boibible v2.16</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -660,7 +666,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=15"></script>
-  <script src="./app.js?v=15"></script>
+  <script src="./base-content.js?v=16"></script>
+  <script src="./app.js?v=16"></script>
 </body>
 </html>

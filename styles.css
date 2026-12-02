@@ -1215,15 +1215,24 @@ code {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   display: block;
-  padding: 76px 22px 84px;
+  padding: 0 22px 84px;
   animation: fadeOpacity 0.2s ease;
 }
 
-.quiet-exit {
-  position: fixed;
-  top: 18px;
-  right: 18px;
+.quiet-top-bar {
+  position: sticky;
+  top: 0;
   z-index: 105;
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 -22px 16px;
+  padding: 18px 22px 24px;
+  background: linear-gradient(180deg, var(--bg) 58%, transparent 100%);
+  pointer-events: none;
+}
+
+.quiet-exit {
+  pointer-events: auto;
   border: 1px solid var(--border-strong);
   background: var(--surface);
   color: var(--ink);
