@@ -1,10 +1,10 @@
-const CACHE_NAME = 'boibible-prayer-v18';
+const CACHE_NAME = 'boibible-prayer-v19';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=18',
-  './base-content.js?v=18',
-  './app.js?v=18',
+  './styles.css?v=19',
+  './base-content.js?v=19',
+  './app.js?v=19',
   './manifest.webmanifest',
   './icon.svg',
   './icon-512.png',
