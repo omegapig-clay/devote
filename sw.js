@@ -1,4 +1,4 @@
-const CACHE_NAME = 'boibible-prayer-v4';
+const CACHE_NAME = 'boibible-prayer-v5';
 const ASSETS = [
   './',
   './index.html',

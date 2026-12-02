@@ -1695,6 +1695,7 @@
     const quietOverlay = document.getElementById('quiet-overlay');
     document.getElementById('btn-quiet-mode').addEventListener('click', () => {
       quietOverlay.hidden = false;
+      quietOverlay.scrollTop = 0;
       document.body.style.overflow = 'hidden';
     });
     document.getElementById('btn-quiet-exit').addEventListener('click', () => {
