@@ -61,11 +61,9 @@
   }
 
   function formatFullDate(date = new Date()) {
-    return date.toLocaleDateString(undefined, {
-      weekday: 'long',
-      month: 'long',
-      day: 'numeric'
-    });
+    const weekday = date.toLocaleDateString(undefined, { weekday: 'long' });
+    const monthDay = date.toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+    return `${weekday} · ${monthDay}`;
   }
 
   function formatKeyDate(key) {
