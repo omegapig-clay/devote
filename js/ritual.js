@@ -113,14 +113,13 @@ export function createRitualController(ctx) {
         document.getElementById('ritual-prayer-tag').textContent = prayer.tag || 'Daily Prayer';
         document.getElementById('ritual-prayer-title').textContent = ctx.displayPublic(prayer.title);
         document.getElementById('ritual-prayer-body').textContent = ctx.displayPublic(prayer.body);
-        const alreadyRead = ctx.isPrayerReadInEntry(prayer);
-        document.getElementById('btn-ritual-prayer-done').textContent = alreadyRead ? 'Continue to Verse →' : 'Mark Prayed & Continue →';
+        document.getElementById('btn-ritual-prayer-done').textContent = 'Amen';
         nextPrayerBtn.hidden = active.length <= 1;
       } else {
         document.getElementById('ritual-prayer-tag').textContent = 'Prayer';
         document.getElementById('ritual-prayer-title').textContent = 'Quiet Prayer';
         document.getElementById('ritual-prayer-body').textContent = 'Take a quiet moment in personal prayer.';
-        document.getElementById('btn-ritual-prayer-done').textContent = 'Continue to Verse →';
+        document.getElementById('btn-ritual-prayer-done').textContent = 'Amen';
         nextPrayerBtn.hidden = true;
       }
     }
@@ -230,6 +229,15 @@ export function createRitualController(ctx) {
   }
 
   function bind() {
+    document.getElementById('btn-ritual-restart')?.addEventListener('click', () => {
+      step = 0;
+      startedAt = Date.now();
+      const { index } = ctx.getDisplayedTodayPrayer();
+      prayerIdx = index || 0;
+      verseCooldown = false;
+      triggerHaptic(12);
+      renderStep();
+    });
     document.getElementById('btn-ritual-exit')?.addEventListener('click', close);
     document.getElementById('btn-ritual-start-prayer')?.addEventListener('click', () => {
       triggerHaptic(14);

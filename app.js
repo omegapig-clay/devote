@@ -10,14 +10,14 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=70';
+} from './js/crypto.js?v=71';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=70';
-import { createRitualController } from './js/ritual.js?v=70';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=70';
+} from './js/reminders.js?v=71';
+import { createRitualController } from './js/ritual.js?v=71';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=71';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';

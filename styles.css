@@ -2739,6 +2739,12 @@ code {
   pointer-events: auto;
 }
 
+.ritual-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .ritual-top-left {
   display: flex;
   align-items: center;
