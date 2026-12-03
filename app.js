@@ -70,6 +70,7 @@
   let activePastorTab = 'pastors'; // 'pastors' | 'flock'
   const flockStatusCache = new Map(); // channelId -> { status, updatedAt, error, loading }
   const expandedFlockIds = new Set();
+  const selectedFlockDayMap = new Map(); // channelId -> 'YYYY-MM-DD'
   let pastorInboxItems = []; // [{ channelId, pastorAlias, itemId, data, createdAt }]
   let pastorSyncTimer = null;
 
@@ -3640,13 +3641,32 @@
 
     const weekUsage = [];
     const nowDate = new Date();
-    for (let i = 6; i >= 0; i--) {
-      const dt = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - i);
+    const startOfWeek = new Date(
+      nowDate.getFullYear(),
+      nowDate.getMonth(),
+      nowDate.getDate() - nowDate.getDay() // Sunday
+    );
+    for (let i = 0; i < 7; i++) {
+      const dt = new Date(startOfWeek.getFullYear(), startOfWeek.getMonth(), startOfWeek.getDate() + i);
       const k = getTodayKey(dt);
-      const sec = getUsageSecondsForKey(k);
+      const isFuture = k > todayKey;
+      const sec = isFuture ? 0 : getUsageSecondsForKey(k);
+      const dayBreakdown = isFuture ? { entry: {}, prayersRead: [] } : getDayDevotionBreakdown(k);
+      const dayVerse = isFuture ? { totalReps: 0, versesCompleted: 0 } : getDayVerseStats(k);
       weekUsage.push({
+        key: k,
         label: dt.toLocaleDateString(undefined, { weekday: 'narrow' }),
-        state: sec >= goalSec ? 'goal' : (sec > 0 ? 'partial' : 'none')
+        isFuture,
+        isToday: k === todayKey,
+        state: isFuture ? 'future' : (sec >= goalSec ? 'goal' : (sec > 0 ? 'partial' : 'none')),
+        usageSec: sec,
+        prayed: Boolean(dayBreakdown.entry.checked),
+        prayersRead: dayBreakdown.prayersRead,
+        verseReps: dayVerse.totalReps,
+        versesCompleted: dayVerse.versesCompleted,
+        reflection: isFuture
+          ? null
+          : (link.shareReflections !== false ? String(dayBreakdown.entry.note || '').slice(0, 350) : null)
       });
     }
 
@@ -3989,6 +4009,7 @@
 
   function clearFlockRamCache() {
     flockStatusCache.clear();
+    selectedFlockDayMap.clear();
   }
 
   async function refreshFlockStatuses() {
@@ -4297,27 +4318,48 @@
           </span>
         `;
 
-        if (Array.isArray(s.weekUsage) && s.weekUsage.length > 0) {
+        const weekArr = Array.isArray(s.weekUsage) ? s.weekUsage : [];
+        const activeDayKey = selectedFlockDayMap.get(f.channelId) || s.dateKey || getTodayKey();
+        const selectedDay = weekArr.find((d) => d.key === activeDayKey) || null;
+        const isViewingToday = !selectedDay || selectedDay.isToday || selectedDay.key === s.dateKey;
+
+        if (weekArr.length > 0) {
           weekStripHtml = `
-            <div class="flock-week-strip" aria-label="Last 7 days usage">
-              ${s.weekUsage.map((d) => {
-                const cls = d.state === 'goal' ? 'is-goal' : (d.state === 'partial' ? 'is-partial' : '');
-                const tip = d.state === 'goal' ? '5m+ goal met' : (d.state === 'partial' ? 'Under 5m' : 'No time logged');
-                return `<span class="flock-week-day ${cls}" title="${tip}">${escapeHtml(d.label || '')}</span>`;
+            <div class="flock-week-strip" role="group" aria-label="This week's devotion (Sun–Sat)">
+              ${weekArr.map((d) => {
+                const cls = [
+                  'flock-week-day',
+                  d.state === 'goal' ? 'is-goal' : (d.state === 'partial' ? 'is-partial' : ''),
+                  d.isFuture ? 'is-future' : '',
+                  d.isToday ? 'is-today' : '',
+                  d.key && d.key === activeDayKey ? 'is-selected' : ''
+                ].filter(Boolean).join(' ');
+                const tip = d.isFuture
+                  ? 'Upcoming day'
+                  : `${d.key ? formatKeyDate(d.key) : d.label} · ${d.state === 'goal' ? '5m+ goal met' : (d.state === 'partial' ? 'Under 5m' : 'No time logged')}`;
+                return `<button type="button" class="${cls}" data-flock-day="${escapeHtml(d.key || '')}" title="${escapeHtml(tip)}" ${d.isFuture ? 'disabled' : ''}>${escapeHtml(d.label || '')}</button>`;
               }).join('')}
             </div>
           `;
         }
 
-        const prayersHtml = Array.isArray(s.prayersRead) && s.prayersRead.length > 0
-          ? `<ul class="flock-prayers-list">${s.prayersRead.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>`
-          : `<span class="pastor-link-meta">None recorded today</span>`;
+        const dayPrayers = selectedDay ? selectedDay.prayersRead : s.prayersRead;
+        const dayReflection = selectedDay ? selectedDay.reflection : s.reflection;
+        const dayUsageSec = selectedDay ? (selectedDay.usageSec || 0) : (s.usageTodaySec || 0);
+        const dayVerseReps = selectedDay ? (selectedDay.verseReps || 0) : (s.verseReps || 0);
+        const dayLabelText = isViewingToday
+          ? 'Today'
+          : (selectedDay?.key ? formatKeyDate(selectedDay.key) : 'Selected Day');
 
-        const reflectionHtml = s.reflection === null
+        const prayersHtml = Array.isArray(dayPrayers) && dayPrayers.length > 0
+          ? `<ul class="flock-prayers-list">${dayPrayers.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>`
+          : `<span class="pastor-link-meta">None recorded ${isViewingToday ? 'today' : 'on this day'}</span>`;
+
+        const reflectionHtml = dayReflection === null
           ? `<span class="pastor-link-meta">Private (not shared)</span>`
-          : (s.reflection && s.reflection.trim()
-            ? `<blockquote class="flock-reflection-quote">${escapeHtml(s.reflection)}</blockquote>`
-            : `<span class="pastor-link-meta">No reflection written today</span>`);
+          : (dayReflection && dayReflection.trim()
+            ? `<blockquote class="flock-reflection-quote">${escapeHtml(dayReflection)}</blockquote>`
+            : `<span class="pastor-link-meta">No reflection written ${isViewingToday ? 'today' : 'on this day'}</span>`);
 
         const confs = Array.isArray(s.confessions) ? s.confessions : [];
         const confsHtml = confs.length > 0
@@ -4336,13 +4378,21 @@
             `).join('')
           : `<span class="pastor-link-meta">No confessions shared with you</span>`;
 
+        const dayUsageText = dayUsageSec > 0
+          ? `${formatUsageDuration(dayUsageSec)}${dayUsageSec >= (s.usageGoalSec || 300) ? ' · 5m goal met' : ''}`
+          : 'No time logged';
+
         detailsHtml = `
+          <div class="flock-selected-day-bar">
+            <strong>${escapeHtml(dayLabelText)}</strong>
+            <span class="pastor-link-meta">${escapeHtml(dayUsageText)} · ${dayVerseReps} verse rep${dayVerseReps === 1 ? '' : 's'}</span>
+          </div>
           <div class="flock-detail-block">
-            <span class="flock-detail-label">Prayers Read Today</span>
+            <span class="flock-detail-label">Prayers Read (${escapeHtml(dayLabelText)})</span>
             ${prayersHtml}
           </div>
           <div class="flock-detail-block">
-            <span class="flock-detail-label">Today's Reflection</span>
+            <span class="flock-detail-label">Reflection (${escapeHtml(dayLabelText)})</span>
             ${reflectionHtml}
           </div>
           <div class="flock-detail-block">
@@ -4351,23 +4401,25 @@
           </div>
           <div class="flock-detail-block">
             <span class="flock-detail-label">Devotion Calendar</span>
-            <span class="pastor-link-meta">${s.daysMetMonth || 0} / ${s.daysInMonth || 30} days met this month · ${formatUsageDuration(s.usageTodaySec || 0)} today</span>
+            <span class="pastor-link-meta">${s.daysMetMonth || 0} / ${s.daysInMonth || 30} days met this month</span>
           </div>
         `;
       }
 
       card.innerHTML = `
-        <button class="flock-card-summary" type="button" aria-expanded="${isExpanded}">
-          <div class="flock-summary-top">
-            <span class="flock-acolyte-name">${escapeHtml(f.acolyteAlias)}</span>
-            <span class="flock-summary-right">
-              <span>${escapeHtml(syncText)}</span>
-              <svg class="flock-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-            </span>
-          </div>
-          <div class="flock-pills-row">${pillsHtml}</div>
+        <div class="flock-card-head">
+          <button class="flock-card-summary" type="button" aria-expanded="${isExpanded}">
+            <div class="flock-summary-top">
+              <span class="flock-acolyte-name">${escapeHtml(f.acolyteAlias)}</span>
+              <span class="flock-summary-right">
+                <span>${escapeHtml(syncText)}</span>
+                <svg class="flock-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </div>
+            <div class="flock-pills-row">${pillsHtml}</div>
+          </button>
           ${weekStripHtml}
-        </button>
+        </div>
         <div class="flock-card-details" ${isExpanded ? '' : 'hidden'}>
           ${detailsHtml}
           <div class="flock-card-actions">
@@ -4385,6 +4437,16 @@
         if (expandedFlockIds.has(f.channelId)) expandedFlockIds.delete(f.channelId);
         else expandedFlockIds.add(f.channelId);
         renderFlockList();
+      });
+
+      card.querySelectorAll('[data-flock-day]').forEach((dayBtn) => {
+        dayBtn.addEventListener('click', () => {
+          const k = dayBtn.dataset.flockDay;
+          if (!k) return;
+          selectedFlockDayMap.set(f.channelId, k);
+          expandedFlockIds.add(f.channelId);
+          renderFlockList();
+        });
       });
 
       card.querySelectorAll('[data-assign]').forEach((btn) => {

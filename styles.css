@@ -2473,34 +2473,42 @@ code {
   background: currentColor;
 }
 
-.flock-week-strip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 2px;
+.flock-card-head {
+  display: flex;
+  flex-direction: column;
 }
 
-.flock-week-label {
-  font-size: 0.66rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-muted);
-  margin-right: 2px;
+.flock-week-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 15px 12px;
 }
 
 .flock-week-day {
-  width: 22px;
-  height: 22px;
-  border-radius: 4px;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
   border: 1px solid var(--border);
   background: var(--surface);
-  color: var(--ink-muted);
-  font-size: 0.66rem;
+  color: var(--ink-secondary);
+  font-size: 0.7rem;
   font-weight: 600;
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.18s ease;
+}
+
+.flock-week-day:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.flock-week-day.is-future {
+  opacity: 0.3;
+  cursor: default;
 }
 
 .flock-week-day.is-partial {
@@ -2521,6 +2529,35 @@ code {
   border-color: #E5C27A;
   color: #160F0B;
   box-shadow: 0 0 8px rgba(229, 194, 122, 0.35);
+}
+
+.flock-week-day.is-today {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+.flock-week-day.is-today.is-goal {
+  box-shadow: 0 0 8px var(--done-soft), inset 0 0 0 1.5px #FFFFFF;
+}
+
+[data-theme="leather"] .flock-week-day.is-today.is-goal {
+  box-shadow: 0 0 8px rgba(229, 194, 122, 0.35), inset 0 0 0 1.5px #160F0B;
+}
+
+.flock-week-day.is-selected {
+  outline: 2px solid var(--done);
+  outline-offset: 1px;
+}
+
+.flock-selected-day-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.84rem;
+  color: var(--ink);
 }
 
 .flock-card-details {
