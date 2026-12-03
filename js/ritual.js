@@ -60,12 +60,12 @@ export function createRitualController(ctx) {
     const name = ctx.getDisplayUserName();
     const nameTag = name ? `, ${name}` : '';
     if (todaySec >= goalSec) {
-      title.textContent = `Devotion sealed${nameTag}.`;
-      note.textContent = `You have reached your ${goalMins}-minute goal for today (${ctx.formatUsageDuration(todaySec)}). Carry this quiet discipline forward.`;
+      title.textContent = `Well done${nameTag}.`;
+      note.textContent = `You reached your ${goalMins}-minute goal for today (${ctx.formatUsageDuration(todaySec)}). Carry this quiet discipline forward.`;
     } else {
       const rem = goalSec - todaySec;
-      title.textContent = `Almost sealed${nameTag}.`;
-      note.textContent = `${ctx.formatUsageDuration(rem)} of quiet stillness remaining to light up today's ${goalMins}-minute box — linger here, or finish whenever you're ready.`;
+      title.textContent = `Almost there${nameTag}.`;
+      note.textContent = `${ctx.formatUsageDuration(rem)} of quiet stillness left to light up today's ${goalMins}-minute box — linger here as long as you like, or tap Done whenever you're ready.`;
     }
   }
 
@@ -149,15 +149,20 @@ export function createRitualController(ctx) {
     const quoteEl = document.getElementById('ritual-verse-text');
     const tagEl = document.getElementById('ritual-verse-tag');
     const countEl = document.getElementById('ritual-verse-count');
+    const dotsEl = document.getElementById('ritual-rep-dots');
+    const readyEl = document.getElementById('ritual-verse-ready');
     const tapBtn = document.getElementById('btn-ritual-verse-tap');
-    const fillEl = document.getElementById('ritual-verse-fill');
+    const nextBtn = document.getElementById('btn-ritual-to-examine');
 
     if (!mantra) {
       tagEl.textContent = 'Verse';
       quoteEl.textContent = 'Hold a quiet intention in your mind.';
       countEl.textContent = '';
+      if (dotsEl) dotsEl.innerHTML = '';
+      if (readyEl) readyEl.hidden = true;
       tapBtn.hidden = true;
-      fillEl.style.width = '100%';
+      nextBtn.classList.add('primary-btn');
+      nextBtn.classList.remove('ghost-btn');
       return;
     }
 
@@ -167,11 +172,37 @@ export function createRitualController(ctx) {
     const done = count >= target;
     tagEl.textContent = mantra.tag || 'Daily Verse';
     quoteEl.textContent = `“${ctx.displayPublic(mantra.text)}”`;
-    countEl.textContent = `${count} / ${target}`;
-    fillEl.style.width = `${Math.min(100, Math.round((count / target) * 100))}%`;
-    tapBtn.textContent = done ? `Completed (${count}/${target}) ✓` : (verseCooldown ? 'Breathe & Recite...' : `Recite (${count}/${target})`);
-    tapBtn.disabled = verseCooldown;
-    tapBtn.classList.toggle('is-done', done);
+    countEl.textContent = done
+      ? `${count} of ${target} spoken ✓`
+      : `${count} of ${target} spoken`;
+
+    if (dotsEl) {
+      const dotTotal = Math.min(target, 12);
+      dotsEl.innerHTML = Array.from({ length: dotTotal }, (_, i) => {
+        const filled = i < count;
+        return `<span class="ritual-rep-dot${filled ? ' is-filled' : ''}"></span>`;
+      }).join('');
+    }
+
+    if (readyEl) {
+      readyEl.hidden = !done;
+    }
+
+    if (done) {
+      tapBtn.textContent = 'Verse Complete ✓';
+      tapBtn.disabled = false;
+      tapBtn.classList.remove('primary-btn');
+      tapBtn.classList.add('ghost-btn', 'is-done');
+      nextBtn.classList.remove('ghost-btn');
+      nextBtn.classList.add('primary-btn');
+    } else {
+      tapBtn.textContent = verseCooldown ? 'Hold a Breath...' : 'I Said This Verse';
+      tapBtn.disabled = verseCooldown;
+      tapBtn.classList.add('primary-btn');
+      tapBtn.classList.remove('ghost-btn', 'is-done');
+      nextBtn.classList.add('ghost-btn');
+      nextBtn.classList.remove('primary-btn');
+    }
   }
 
   function open() {

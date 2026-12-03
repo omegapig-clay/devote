@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=60" />
+  <link rel="stylesheet" href="./styles.css?v=61" />
 </head>
 <body>
   <div class="app-shell">
@@ -661,7 +661,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=27" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">Devote v2.60</div>
+              <div class="setting-label">Devote v2.61</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -1028,6 +1028,7 @@
 
   <!-- GUIDED DAILY RITUAL OVERLAY -->
   <div class="quiet-overlay ritual-overlay" id="ritual-overlay" hidden aria-modal="true" role="dialog" aria-label="Guided Daily Ritual">
+    <div class="ritual-ambient-breath" aria-hidden="true"></div>
     <div class="quiet-top-bar ritual-top-bar">
       <div class="ritual-top-left">
         <div class="ritual-step-dots" id="ritual-step-dots" aria-hidden="true">
@@ -1043,19 +1044,18 @@
     </div>
 
     <div class="ritual-stage">
-      <!-- Step 1: Stillness -->
-      <div class="ritual-step" id="ritual-step-0">
-        <span class="prayer-tag">Step 1 · Stillness</span>
-        <div class="ritual-breath-ring" aria-hidden="true"></div>
+      <!-- Stillness -->
+      <div class="ritual-step ritual-step-stillness" id="ritual-step-0">
+        <span class="prayer-tag">Stillness</span>
         <h2 class="ritual-heading" id="ritual-stillness-title">Be still.</h2>
         <p class="ritual-cue" id="ritual-breath-cue">Breathe in slowly...</p>
-        <p class="ritual-sub">Take a quiet moment to kneel or sit upright and lay down distraction before you begin.</p>
+        <p class="ritual-sub">Follow the gentle pulse in the background. Let your shoulders drop and lay down distraction before you begin.</p>
         <div class="ritual-actions">
           <button class="primary-btn" id="btn-ritual-start-prayer" type="button">Begin Prayer →</button>
         </div>
       </div>
 
-      <!-- Step 2: Daily Prayer -->
+      <!-- Daily Prayer -->
       <div class="ritual-step" id="ritual-step-1" hidden>
         <span class="prayer-tag" id="ritual-prayer-tag">Daily Prayer</span>
         <h2 class="ritual-heading" id="ritual-prayer-title"></h2>
@@ -1066,45 +1066,44 @@
         </div>
       </div>
 
-      <!-- Step 3: Paced Verse Recitation -->
+      <!-- Verse Recitation -->
       <div class="ritual-step" id="ritual-step-2" hidden>
         <span class="prayer-tag" id="ritual-verse-tag">Daily Verse</span>
         <blockquote class="ritual-verse-quote" id="ritual-verse-text"></blockquote>
-        <div class="ritual-progress-wrap">
-          <div class="calendar-progress-track"><div class="calendar-progress-fill" id="ritual-verse-fill" style="width: 0%"></div></div>
-          <span class="ritual-verse-count" id="ritual-verse-count">0 / 5</span>
-        </div>
-        <div class="ritual-actions">
-          <button class="primary-btn" id="btn-ritual-verse-tap" type="button">Recite (0/5)</button>
-          <button class="ghost-btn" id="btn-ritual-to-examine" type="button">Continue to Examination →</button>
+        <div class="ritual-rep-dots" id="ritual-rep-dots" aria-hidden="true"></div>
+        <span class="ritual-verse-count" id="ritual-verse-count">0 of 5 spoken</span>
+        <p class="ritual-verse-ready" id="ritual-verse-ready" hidden>All repetitions complete — ready to continue.</p>
+        <div class="ritual-verse-controls">
+          <button class="primary-btn ritual-verse-tap-btn" id="btn-ritual-verse-tap" type="button">I Said This Verse</button>
+          <button class="ghost-btn ritual-verse-next-btn" id="btn-ritual-to-examine" type="button">Continue to Examination →</button>
         </div>
       </div>
 
-      <!-- Step 4: Examination & Reflection -->
+      <!-- Examination & Reflection -->
       <div class="ritual-step" id="ritual-step-3" hidden>
-        <span class="prayer-tag">Step 4 · Examination</span>
+        <span class="prayer-tag">Examination</span>
         <h2 class="ritual-heading">Quiet Reflection</h2>
         <div class="ritual-prompt-card">
           <p class="ritual-prompt-text" id="ritual-prompt-text"></p>
           <button class="text-btn" id="btn-ritual-shuffle-prompt" type="button">New Prompt</button>
         </div>
-        <textarea id="ritual-reflection-input" class="reflection-input" rows="5" placeholder="Write honestly for today..."></textarea>
+        <textarea id="ritual-reflection-input" class="reflection-input" rows="5" placeholder="Take your time. What stayed with you today, what challenged you, or what are you offering up?"></textarea>
         <div class="ritual-actions">
           <button class="ghost-btn" id="btn-ritual-log-confession" type="button">Log a Confession</button>
-          <button class="primary-btn" id="btn-ritual-to-seal" type="button">Continue to Seal →</button>
+          <button class="primary-btn" id="btn-ritual-to-seal" type="button">Finish Up →</button>
         </div>
       </div>
 
-      <!-- Step 5: Closing Seal -->
+      <!-- Complete -->
       <div class="ritual-step" id="ritual-step-4" hidden>
-        <span class="prayer-tag">Step 5 · Closing Seal</span>
-        <h2 class="ritual-heading" id="ritual-seal-title">Devotion sealed.</h2>
+        <span class="prayer-tag">Complete</span>
+        <h2 class="ritual-heading" id="ritual-seal-title">Well done.</h2>
         <div class="ritual-progress-wrap">
           <div class="calendar-progress-track"><div class="calendar-progress-fill" id="ritual-seal-fill" style="width: 0%"></div></div>
         </div>
         <p class="ritual-sub" id="ritual-seal-note"></p>
         <div class="ritual-actions">
-          <button class="primary-btn" id="btn-ritual-finish" type="button">Finish Ritual</button>
+          <button class="primary-btn" id="btn-ritual-finish" type="button">Done</button>
         </div>
       </div>
     </div>
@@ -1116,7 +1115,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=60"></script>
-  <script type="module" src="./app.js?v=60"></script>
+  <script src="./base-content.js?v=61"></script>
+  <script type="module" src="./app.js?v=61"></script>
 </body>
 </html>

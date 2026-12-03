@@ -2679,7 +2679,53 @@ code {
   flex-wrap: wrap;
 }
 
+.ritual-overlay {
+  overflow-x: hidden;
+}
+
+/* Ambient breathing gradient running behind the entire ritual */
+@keyframes ritualAmbientBreathe {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0.76);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.18);
+    opacity: 0.88;
+  }
+}
+
+.ritual-ambient-breath {
+  position: fixed;
+  top: 46%;
+  left: 50%;
+  width: min(92vw, 680px);
+  height: min(92vw, 680px);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(
+    circle,
+    rgba(59, 130, 246, 0.24) 0%,
+    rgba(37, 99, 235, 0.11) 42%,
+    transparent 72%
+  );
+  filter: blur(18px);
+  animation: ritualAmbientBreathe 8s ease-in-out infinite;
+}
+
+[data-theme="leather"] .ritual-ambient-breath {
+  background: radial-gradient(
+    circle,
+    rgba(229, 194, 122, 0.22) 0%,
+    rgba(200, 155, 84, 0.1) 42%,
+    transparent 72%
+  );
+}
+
 .ritual-top-bar {
+  position: sticky;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2733,6 +2779,8 @@ code {
 }
 
 .ritual-stage {
+  position: relative;
+  z-index: 1;
   max-width: 600px;
   margin: 0 auto;
   padding: 28px 20px 64px;
@@ -2746,6 +2794,10 @@ code {
   gap: 18px;
 }
 
+.ritual-step-stillness {
+  padding-top: 48px;
+}
+
 .ritual-heading {
   font-family: var(--font-display);
   font-size: 1.85rem;
@@ -2756,7 +2808,7 @@ code {
 
 .ritual-cue {
   font-family: var(--font-serif);
-  font-size: 1.15rem;
+  font-size: 1.2rem;
   color: var(--done);
   margin: 0;
 }
@@ -2769,27 +2821,7 @@ code {
   line-height: 1.65;
 }
 
-@keyframes ritualBreathe {
-  0%, 100% {
-    transform: scale(0.88);
-    box-shadow: 0 0 0 1px var(--border-strong), 0 0 24px var(--accent-soft);
-  }
-  50% {
-    transform: scale(1.1);
-    box-shadow: 0 0 0 2px var(--done), 0 0 42px var(--done-soft);
-  }
-}
-
-.ritual-breath-ring {
-  width: 96px;
-  height: 96px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--accent-soft), transparent 72%);
-  border: 1.5px solid var(--border-strong);
-  margin: 10px 0;
-  animation: ritualBreathe 8s ease-in-out infinite;
-}
-
+/* Slightly translucent prayer card so the ambient breathing gradient remains gently visible */
 .ritual-prayer-body {
   width: 100%;
   text-align: left;
@@ -2798,19 +2830,88 @@ code {
   line-height: var(--prayer-line);
   color: var(--ink);
   white-space: pre-wrap;
-  background: var(--surface);
+  background: rgba(17, 21, 32, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 22px 24px;
 }
 
+[data-theme="blackout"] .ritual-prayer-body {
+  background: rgba(10, 13, 20, 0.54);
+}
+
+[data-theme="leather"] .ritual-prayer-body {
+  background: rgba(28, 20, 16, 0.56);
+}
+
 .ritual-verse-quote {
-  margin: 6px 0;
+  margin: 8px 0 4px;
   font-family: var(--font-serif);
-  font-size: 1.45rem;
+  font-size: 1.48rem;
   line-height: 1.55;
   color: var(--ink);
   max-width: 500px;
+}
+
+.ritual-rep-dots {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.ritual-rep-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  background: transparent;
+  transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease, transform 0.2s ease;
+}
+
+.ritual-rep-dot.is-filled {
+  background: var(--done);
+  border-color: var(--done);
+  box-shadow: 0 0 10px var(--done);
+  transform: scale(1.1);
+}
+
+.ritual-verse-count {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.ritual-verse-ready {
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--done-soft);
+  border: 1px solid var(--done);
+  color: var(--done);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.ritual-verse-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 280px;
+  margin-top: 6px;
+}
+
+.ritual-verse-tap-btn,
+.ritual-verse-next-btn {
+  width: 100%;
+  min-height: 46px;
+  justify-content: center;
 }
 
 .ritual-progress-wrap {
@@ -2821,16 +2922,11 @@ code {
   gap: 8px;
 }
 
-.ritual-verse-count {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--ink-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
 .ritual-prompt-card {
   width: 100%;
-  background: var(--surface);
+  background: rgba(17, 21, 32, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   padding: 14px 16px;
@@ -2839,6 +2935,10 @@ code {
   justify-content: space-between;
   gap: 12px;
   text-align: left;
+}
+
+[data-theme="leather"] .ritual-prompt-card {
+  background: rgba(28, 20, 16, 0.56);
 }
 
 .ritual-prompt-text {
