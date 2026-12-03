@@ -1,6 +1,6 @@
 // Guided Daily Service (5-step flexible paced devotion flow) for Devote
 
-import { getExaminationPrompts, getStillnessLine, getSealCompleteLine } from './voice.js?v=85';
+import { getExaminationPrompts, getStillnessLine, getSealCompleteLine } from './voice.js?v=86';
 
 export function createRitualController(ctx) {
   let step = 0; // 0: Stillness, 1: Prayer, 2: Verse, 3: Examination, 4: Seal
@@ -216,7 +216,19 @@ export function createRitualController(ctx) {
     step = 0;
     startedAt = Date.now();
     const { index } = ctx.getDisplayedTodayPrayer();
-    prayerIdx = index || 0;
+    const active = ctx.getActivePrayers();
+    let startIdx = index || 0;
+    if (active.length > 1 && ctx.isPrayerReadInEntry(active[startIdx])) {
+      // On a 2nd+ Service the same day, automatically pick the next unread prayer
+      for (let offset = 1; offset < active.length; offset++) {
+        const candIdx = (startIdx + offset) % active.length;
+        if (!ctx.isPrayerReadInEntry(active[candIdx])) {
+          startIdx = candIdx;
+          break;
+        }
+      }
+    }
+    prayerIdx = startIdx;
     verseCooldown = false;
     recordedThisSession = false;
     ov.hidden = false;

@@ -10,21 +10,21 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=85';
+} from './js/crypto.js?v=86';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=85';
-import { createRitualController } from './js/ritual.js?v=85';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=85';
-import { renderQrToCanvas } from './js/qr.js?v=85';
+} from './js/reminders.js?v=86';
+import { createRitualController } from './js/ritual.js?v=86';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=86';
+import { renderQrToCanvas } from './js/qr.js?v=86';
 import {
   getDailyGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=85';
+} from './js/voice.js?v=86';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -314,10 +314,10 @@ import {
     }
   }
 
-  function saveState() {
+  function saveState({ skipDeviceSync = false } = {}) {
     if (isResettingData) return;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    if (!suppressSyncPush && deviceSync) {
+    if (!skipDeviceSync && !suppressSyncPush && deviceSync) {
       deviceSync.schedulePush();
     }
   }
@@ -3649,7 +3649,7 @@ import {
       lastUsageTick = now;
       if (forceSave && unsavedUsageSec > 0) {
         unsavedUsageSec = 0;
-        saveState();
+        saveState({ skipDeviceSync: true });
       }
       return;
     }
@@ -3658,7 +3658,7 @@ import {
     if (rawDelta <= 0) {
       if (forceSave && unsavedUsageSec > 0) {
         unsavedUsageSec = 0;
-        saveState();
+        saveState({ skipDeviceSync: true });
       }
       return;
     }
@@ -3691,7 +3691,7 @@ import {
       schedulePastorSync();
     } else if (forceSave || unsavedUsageSec >= 10) {
       unsavedUsageSec = 0;
-      saveState();
+      saveState({ skipDeviceSync: true });
     }
 
     // Live-refresh the modal if open
@@ -4013,7 +4013,11 @@ import {
     submitBtn.textContent = 'Creating...';
     try {
       const res = await fetch(`${SHARE_API_URL}/channel`, { method: 'POST' });
-      if (!res.ok) throw new Error('Channel create failed');
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Could not create Pastor Link. Check your connection.');
+        return;
+      }
       const { channelId, ownerToken, inviteCode } = await res.json();
       const key = generateChannelKeyB64();
 

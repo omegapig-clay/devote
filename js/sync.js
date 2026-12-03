@@ -1,7 +1,7 @@
 // Zero-Knowledge Phone <-> Laptop Device Sync (AES-GCM on Cloudflare KV)
 // PIN hash stays strictly per-device and is never uploaded or overwritten.
 
-import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=85';
+import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=86';
 
 const SYNC_CREDS_KEY = 'devote_device_sync_v1';
 
@@ -147,6 +147,7 @@ export function mergeDeviceStates(local, remote) {
 
 export function createDeviceSyncController({ apiUrl, getState, applyMergedState, getCleanAppUrl, showToast, onUIUpdate }) {
   let pushTimer = null;
+  let lastAutoPushAt = 0;
   let isSyncing = false;
 
   function buildUploadPayload() {
@@ -229,9 +230,12 @@ export function createDeviceSyncController({ apiUrl, getState, applyMergedState,
   function schedulePush() {
     if (!loadSyncCreds()) return;
     clearTimeout(pushTimer);
+    const elapsed = Date.now() - lastAutoPushAt;
+    const delay = elapsed < 30000 ? Math.max(8000, 30000 - elapsed) : 8000;
     pushTimer = setTimeout(() => {
+      lastAutoPushAt = Date.now();
       push(false);
-    }, 1800);
+    }, delay);
   }
 
   async function enableNewVault() {

@@ -98,6 +98,22 @@ async function verifyToken(request, expectedHash) {
 
 export default {
   async fetch(request, env) {
+    try {
+      return await handleRequest(request, env);
+    } catch (err) {
+      const msg = String(err?.message || err || 'Internal error');
+      const isQuota = /limit|429|quota/i.test(msg);
+      console.error(JSON.stringify({ event: 'worker_error', msg }));
+      return jsonResponse(
+        request,
+        { error: isQuota ? 'Daily free sync limit reached — resets at 00:00 UTC.' : 'Server error', detail: msg.slice(0, 160) },
+        isQuota ? 429 : 500
+      );
+    }
+  }
+};
+
+async function handleRequest(request, env) {
     const url = new URL(request.url);
 
     if (request.method === 'OPTIONS') {
@@ -263,14 +279,9 @@ export default {
         }
 
         const record = { ...valid, updatedAt: Date.now() };
-        await Promise.all([
-          env.BOIBIBLE_SHARES.put(`ch:${channelId}:status`, JSON.stringify(record), {
-            expirationTtl: CHANNEL_DATA_TTL
-          }),
-          env.BOIBIBLE_SHARES.put(`ch:${channelId}:meta`, JSON.stringify(meta), {
-            expirationTtl: CHANNEL_META_TTL
-          })
-        ]);
+        await env.BOIBIBLE_SHARES.put(`ch:${channelId}:status`, JSON.stringify(record), {
+          expirationTtl: CHANNEL_DATA_TTL
+        });
         return jsonResponse(
           request,
           { ok: true, updatedAt: record.updatedAt },
@@ -476,10 +487,7 @@ export default {
           return jsonResponse(request, { error: 'Encrypted payload (ct, iv) required' }, 400);
         }
         const record = { ...valid, updatedAt: Date.now() };
-        await Promise.all([
-          env.BOIBIBLE_SHARES.put(`sync:${syncId}:data`, JSON.stringify(record), { expirationTtl: SYNC_TTL }),
-          env.BOIBIBLE_SHARES.put(`sync:${syncId}:meta`, JSON.stringify(meta), { expirationTtl: SYNC_TTL })
-        ]);
+        await env.BOIBIBLE_SHARES.put(`sync:${syncId}:data`, JSON.stringify(record), { expirationTtl: SYNC_TTL });
         return jsonResponse(request, { ok: true, updatedAt: record.updatedAt }, 200, { 'Cache-Control': 'no-store' });
       }
 
@@ -509,5 +517,4 @@ export default {
     }
 
     return jsonResponse(request, { error: 'Not found' }, 404);
-  }
-};
+}
