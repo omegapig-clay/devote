@@ -1,6 +1,6 @@
 // Guided Daily Service (5-step flexible paced devotion flow) for Devote
 
-import { getExaminationPrompts, getStillnessLine, getSealCompleteLine } from './voice.js?v=86';
+import { getExaminationPrompts, getStillnessLine, getSealCompleteLine } from './voice.js?v=87';
 
 export function createRitualController(ctx) {
   let step = 0; // 0: Stillness, 1: Prayer, 2: Verse, 3: Examination, 4: Seal
@@ -155,7 +155,6 @@ export function createRitualController(ctx) {
     const tagEl = document.getElementById('ritual-verse-tag');
     const countEl = document.getElementById('ritual-verse-count');
     const dotsEl = document.getElementById('ritual-rep-dots');
-    const readyEl = document.getElementById('ritual-verse-ready');
     const tapBtn = document.getElementById('btn-ritual-verse-tap');
     const nextBtn = document.getElementById('btn-ritual-to-examine');
 
@@ -164,7 +163,6 @@ export function createRitualController(ctx) {
       quoteEl.textContent = 'Hold a quiet intention in your mind.';
       countEl.textContent = '';
       if (dotsEl) dotsEl.innerHTML = '';
-      if (readyEl) readyEl.hidden = true;
       tapBtn.hidden = true;
       nextBtn.classList.add('primary-btn');
       nextBtn.classList.remove('ghost-btn');
@@ -187,10 +185,6 @@ export function createRitualController(ctx) {
         const filled = i < count;
         return `<span class="ritual-rep-dot${filled ? ' is-filled' : ''}"></span>`;
       }).join('');
-    }
-
-    if (readyEl) {
-      readyEl.hidden = !done;
     }
 
     if (done) {

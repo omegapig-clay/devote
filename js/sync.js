@@ -1,7 +1,7 @@
 // Zero-Knowledge Phone <-> Laptop Device Sync (AES-GCM on Cloudflare KV)
 // PIN hash stays strictly per-device and is never uploaded or overwritten.
 
-import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=86';
+import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=87';
 
 const SYNC_CREDS_KEY = 'devote_device_sync_v1';
 
@@ -134,15 +134,25 @@ export function mergeDeviceStates(local, remote) {
     });
   });
 
-  // Merge settings while STRICTLY keeping local pinHash per-device
+  // Merge settings by newest settingsUpdatedAt while STRICTLY keeping local pinHash per-device
   const localPinHash = local.settings?.pinHash || null;
+  const localSettingsTs = Number(local.settings?.settingsUpdatedAt || 0);
+  const remoteSettingsTs = Number(remote.settings?.settingsUpdatedAt || 0);
+  const winningSettings = remoteSettingsTs > localSettingsTs
+    ? { ...(local.settings || {}), ...(remote.settings || {}) }
+    : { ...(remote.settings || {}), ...(local.settings || {}) };
   merged.settings = {
-    ...(local.settings || {}),
-    ...(remote.settings || {}),
+    ...winningSettings,
     pinHash: localPinHash
   };
 
   return merged;
+}
+
+function stripPinForCompare(st) {
+  const c = structuredClone(st || {});
+  if (c.settings) delete c.settings.pinHash;
+  return JSON.stringify(c);
 }
 
 export function createDeviceSyncController({ apiUrl, getState, applyMergedState, getCleanAppUrl, showToast, onUIUpdate }) {
@@ -180,7 +190,7 @@ export function createDeviceSyncController({ apiUrl, getState, applyMergedState,
       creds.lastSyncedAt = Date.now();
       saveSyncCreds(creds);
       onUIUpdate();
-      if (showFeedback) showToast('Synced to encrypted cloud vault.');
+      if (showFeedback) showToast('Synced.');
       return true;
     } catch {
       if (showFeedback) showToast('Sync failed — offline.');
@@ -204,19 +214,23 @@ export function createDeviceSyncController({ apiUrl, getState, applyMergedState,
       }
       if (!res.ok) return false;
       const json = await res.json();
+      let needsPushBack = Boolean(json.empty);
       if (!json.empty && json.ct && json.iv) {
         const decrypted = await decryptFromShare(json.ct, json.iv, creds.key);
         if (decrypted && decrypted.state) {
           const merged = mergeDeviceStates(getState(), decrypted.state);
           applyMergedState(merged);
+          needsPushBack = stripPinForCompare(merged) !== stripPinForCompare(decrypted.state);
         }
       }
       creds.lastSyncedAt = Date.now();
       saveSyncCreds(creds);
       onUIUpdate();
       isSyncing = false;
-      // Push merged state back so both devices converge
-      await push(false);
+      // Only push back when local had newer changes (avoids wasting KV writes on idle tab switches)
+      if (needsPushBack || showFeedback) {
+        await push(false);
+      }
       if (showFeedback) showToast('Devices synced.');
       return true;
     } catch {
@@ -241,7 +255,11 @@ export function createDeviceSyncController({ apiUrl, getState, applyMergedState,
   async function enableNewVault() {
     try {
       const res = await fetch(`${apiUrl}/sync`, { method: 'POST' });
-      if (!res.ok) throw new Error('Create failed');
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Could not enable Device Sync. Check your connection.');
+        return false;
+      }
       const { syncId, syncToken } = await res.json();
       const key = generateChannelKeyB64();
       saveSyncCreds({ syncId, syncToken, key, lastSyncedAt: null });

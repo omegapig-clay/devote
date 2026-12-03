@@ -10,21 +10,21 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=86';
+} from './js/crypto.js?v=87';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=86';
-import { createRitualController } from './js/ritual.js?v=86';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=86';
-import { renderQrToCanvas } from './js/qr.js?v=86';
+} from './js/reminders.js?v=87';
+import { createRitualController } from './js/ritual.js?v=87';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=87';
+import { renderQrToCanvas } from './js/qr.js?v=87';
 import {
   getDailyGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=86';
+} from './js/voice.js?v=87';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -122,6 +122,7 @@ import {
   let calendarViewYear = _initNow.getFullYear();
   let calendarViewMonth = _initNow.getMonth();
   let selectedCalendarKey = getTodayKey(_initNow);
+  let activeDateKey = getTodayKey(_initNow);
   let lastUsageTick = Date.now();
   let unsavedUsageSec = 0;
 
@@ -3464,6 +3465,12 @@ import {
 
   function updateCalendarTodayBanner() {
     const todayKey = getTodayKey();
+    if (todayKey !== activeDateKey) {
+      activeDateKey = todayKey;
+      todayOffset = 0;
+      mantraOffset = 0;
+      renderAll();
+    }
     const goal = getDailyUsageGoalSeconds();
     const goalMins = Math.round(goal / 60);
     const todaySec = getUsageSecondsForKey(todayKey);
@@ -3672,6 +3679,12 @@ import {
     }
 
     const todayKey = getTodayKey();
+    if (todayKey !== activeDateKey) {
+      activeDateKey = todayKey;
+      todayOffset = 0;
+      mantraOffset = 0;
+      renderAll();
+    }
     const goal = getDailyUsageGoalSeconds();
     const prev = getUsageSecondsForKey(todayKey);
     const next = prev + delta;
@@ -5108,12 +5121,14 @@ import {
 
     document.getElementById('input-user-name').addEventListener('input', (e) => {
       state.settings.userName = e.target.value.slice(0, 40);
+      state.settings.settingsUpdatedAt = Date.now();
       saveState();
       renderToday();
     });
     document.getElementById('select-usage-goal').addEventListener('change', (e) => {
       const mins = Math.max(1, parseInt(e.target.value, 10) || 5);
       state.settings.usageGoalMinutes = mins;
+      state.settings.settingsUpdatedAt = Date.now();
       saveState();
       updateCalendarGoalDot();
       const calModal = document.getElementById('calendar-modal');
@@ -5124,6 +5139,7 @@ import {
 
     document.getElementById('btn-settings-haptics')?.addEventListener('click', () => {
       state.settings.haptics = state.settings.haptics === false;
+      state.settings.settingsUpdatedAt = Date.now();
       saveState();
       syncSettingsUI();
       showToast(state.settings.haptics ? 'Service haptics ON' : 'Service haptics OFF');
@@ -5131,16 +5147,19 @@ import {
 
     document.getElementById('select-theme').addEventListener('change', (e) => {
       state.settings.theme = e.target.value;
+      state.settings.settingsUpdatedAt = Date.now();
       saveState();
       applyAppearance();
     });
     document.getElementById('select-font-size').addEventListener('change', (e) => {
       state.settings.fontSize = e.target.value;
+      state.settings.settingsUpdatedAt = Date.now();
       saveState();
       applyAppearance();
     });
     document.getElementById('select-rotation').addEventListener('change', (e) => {
       state.settings.rotation = e.target.value;
+      state.settings.settingsUpdatedAt = Date.now();
       todayOffset = 0;
       saveState();
       renderToday();
