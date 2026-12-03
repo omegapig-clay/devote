@@ -10,21 +10,21 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=79';
+} from './js/crypto.js?v=80';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=79';
-import { createRitualController } from './js/ritual.js?v=79';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=79';
-import { renderQrToCanvas } from './js/qr.js?v=79';
+} from './js/reminders.js?v=80';
+import { createRitualController } from './js/ritual.js?v=80';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=80';
+import { renderQrToCanvas } from './js/qr.js?v=80';
 import {
   getDailyGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=79';
+} from './js/voice.js?v=80';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -586,6 +586,16 @@ import {
     const isDone = prayer ? isPrayerReadInEntry(todayEntry, prayer) : Boolean(todayEntry?.checked);
     updateCheckinButton(document.getElementById('btn-checkin'), isDone);
     updateCheckinButton(document.getElementById('btn-quiet-checkin'), isDone);
+
+    // Begin Service button completed indicator
+    const serviceBtn = document.getElementById('btn-begin-ritual');
+    if (serviceBtn) {
+      const svcCount = Number(todayEntry?.servicesCompleted) || 0;
+      serviceBtn.classList.toggle('is-service-done', svcCount > 0);
+      serviceBtn.textContent = svcCount === 0
+        ? 'Begin Service'
+        : (svcCount === 1 ? 'Service Done ✓' : `Service ✓ (${svcCount})`);
+    }
 
     // Daily Micro-Prayer / Mantra card
     renderTodayMantra();

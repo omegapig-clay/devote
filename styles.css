@@ -2679,6 +2679,13 @@ code {
   flex-wrap: wrap;
 }
 
+#btn-begin-ritual.is-service-done {
+  background: var(--done-soft);
+  border-color: var(--done);
+  color: var(--done);
+  box-shadow: 0 0 14px var(--done-soft);
+}
+
 .ritual-overlay {
   overflow-x: hidden;
 }
