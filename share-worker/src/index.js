@@ -177,6 +177,12 @@ async function handleRequest(request, env) {
 
     // --- Zero-Knowledge Pastor Link Channel Endpoints ---
     if (request.method === 'POST' && url.pathname === '/channel') {
+      let body = {};
+      try {
+        body = await request.json();
+      } catch {}
+      const creatorRole = body?.role === 'pastor' ? 'pastor' : 'acolyte';
+
       const channelId = generateShortId(10);
       const ownerToken = generateToken(24);
       const pastorToken = generateToken(24);
@@ -189,7 +195,9 @@ async function handleRequest(request, env) {
       ]);
 
       const meta = { ownerHash, pastorHash, createdAt: Date.now() };
-      const invite = { inviteHash, pastorToken };
+      const invite = creatorRole === 'pastor'
+        ? { inviteHash, ownerToken, inviteRole: 'acolyte' }
+        : { inviteHash, pastorToken, inviteRole: 'pastor' };
 
       await Promise.all([
         env.BOIBIBLE_SHARES.put(`ch:${channelId}:meta`, JSON.stringify(meta), {
@@ -200,10 +208,13 @@ async function handleRequest(request, env) {
         })
       ]);
 
-      console.log(JSON.stringify({ event: 'channel_created', channelId }));
+      console.log(JSON.stringify({ event: 'channel_created', channelId, creatorRole }));
+      const payload = creatorRole === 'pastor'
+        ? { channelId, pastorToken, inviteCode, expiresInSeconds: INVITE_TTL }
+        : { channelId, ownerToken, inviteCode, expiresInSeconds: INVITE_TTL };
       return jsonResponse(
         request,
-        { channelId, ownerToken, inviteCode, expiresInSeconds: INVITE_TTL },
+        payload,
         201,
         { 'Cache-Control': 'no-store' }
       );
@@ -245,10 +256,13 @@ async function handleRequest(request, env) {
       // Immediately burn the invite so it can never be reused
       await env.BOIBIBLE_SHARES.delete(`ch:${channelId}:invite`);
 
-      console.log(JSON.stringify({ event: 'channel_claimed', channelId }));
+      console.log(JSON.stringify({ event: 'channel_claimed', channelId, role: invite.inviteRole || 'pastor' }));
+      const claimPayload = invite.ownerToken
+        ? { ownerToken: invite.ownerToken, role: 'acolyte' }
+        : { pastorToken: invite.pastorToken, role: 'pastor' };
       return jsonResponse(
         request,
-        { pastorToken: invite.pastorToken },
+        claimPayload,
         200,
         { 'Cache-Control': 'no-store' }
       );

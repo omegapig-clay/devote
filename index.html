@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=89" />
+  <link rel="stylesheet" href="./styles.css?v=90" />
 </head>
 <body>
   <div class="app-shell">
@@ -313,7 +313,10 @@
             <p class="today-greeting" id="pastor-greeting">Good evening.</p>
             <p class="today-date" id="pastor-date"></p>
           </div>
-          <button class="ghost-btn btn-sm" id="btn-refresh-flock-page" type="button">Refresh</button>
+          <div class="section-header-actions">
+            <button class="primary-btn btn-sm" id="btn-invite-acolyte-page" type="button">+ Invite Acolyte</button>
+            <button class="ghost-btn btn-sm" id="btn-refresh-flock-page" type="button">Refresh</button>
+          </div>
         </div>
 
         <div class="flock-summary-banner" id="flock-summary-banner" hidden>
@@ -323,7 +326,8 @@
         <div id="flock-page-list" class="pastor-stack"></div>
         <div id="flock-page-empty" class="empty-card" hidden>
           <h2>No Acolytes in your Flock yet</h2>
-          <p>When an Acolyte sends you their one-time invite link, open it to add them here and oversee their devotion.</p>
+          <p>Share a one-time invite link to add a new Acolyte, or open an invite link an Acolyte sends you.</p>
+          <button class="primary-btn" id="btn-invite-acolyte-empty" type="button">+ Invite Acolyte</button>
         </div>
       </section>
 
@@ -756,7 +760,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=28" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">Devote v3.3.1</div>
+              <div class="setting-label">Devote v3.3.2</div>
               <div class="setting-desc">Personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -1034,12 +1038,15 @@
           <div class="pastor-section">
             <div class="pastor-section-header">
               <span class="settings-group-title">My Acolytes</span>
-              <button class="ghost-btn btn-sm" id="btn-refresh-flock" type="button">Refresh</button>
+              <div class="pastor-header-btns">
+                <button class="ghost-btn btn-sm" id="btn-refresh-flock" type="button">Refresh</button>
+                <button class="primary-btn btn-sm" id="btn-invite-acolyte-modal" type="button">+ Invite Acolyte</button>
+              </div>
             </div>
             <div id="flock-list" class="pastor-stack"></div>
             <div id="flock-empty" class="pastor-empty">
               <p>No Acolytes in your Flock yet.</p>
-              <p class="setting-desc">When an Acolyte sends you their one-time Pastor Link invite, open it to add them here.</p>
+              <p class="setting-desc">Share a one-time invite link to add a new Acolyte, or open an invite link an Acolyte sends you.</p>
             </div>
           </div>
         </div>
@@ -1071,6 +1078,70 @@
           <div class="modal-actions-right">
             <button class="ghost-btn" id="btn-decline-pastor-invite" type="button">Close</button>
             <button class="primary-btn" id="btn-confirm-pastor-invite" type="submit">Add to My Flock</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- INVITE ACOLYTE MODAL (Pastor creates #al=... link) -->
+  <div class="modal-backdrop" id="create-acolyte-invite-modal" hidden aria-modal="true" role="dialog" aria-labelledby="create-acolyte-invite-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="create-acolyte-invite-heading">Invite an Acolyte</h2>
+        <button class="icon-btn icon-btn-sm" id="btn-close-create-acolyte-invite" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="create-acolyte-invite-form" class="modal-form">
+        <p class="setting-desc">Create a one-time 15-minute link to invite an Acolyte into your Flock.</p>
+        <div class="field">
+          <label for="input-pastor-invite-name">Your Name <span class="field-hint">(shown to your Acolyte)</span></label>
+          <input type="text" id="input-pastor-invite-name" class="text-input" placeholder="Your name" maxlength="40" required />
+        </div>
+        <div class="field">
+          <label for="input-pastor-invite-acolyte">Acolyte Name <span class="field-hint">(optional — updates automatically when they join)</span></label>
+          <input type="text" id="input-pastor-invite-acolyte" class="text-input" placeholder="Optional label" maxlength="40" />
+        </div>
+        <div id="acolyte-invite-result" class="pastor-invite-result" hidden>
+          <p class="setting-desc">One-time invite link (expires in 15 min or once accepted):</p>
+          <div class="pastor-invite-url-row">
+            <input type="text" id="output-acolyte-invite-url" class="text-input" readonly />
+            <button class="primary-btn btn-sm" id="btn-share-acolyte-invite-url" type="button">Share / Copy</button>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <div class="modal-actions-right">
+            <button class="ghost-btn" id="btn-cancel-create-acolyte-invite" type="button">Close</button>
+            <button class="primary-btn" id="btn-submit-create-acolyte-invite" type="submit">Generate 15-Min Invite Link</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ACCEPT PASTOR INVITE MODAL (Acolyte opens #al=...) -->
+  <div class="modal-backdrop" id="acolyte-invite-modal" hidden aria-modal="true" role="dialog" aria-labelledby="acolyte-invite-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="prayer-item-title-row">
+          <span class="prayer-tag" id="acolyte-invite-heading">Pastor Invite</span>
+        </div>
+        <button class="icon-btn icon-btn-sm" id="btn-close-acolyte-invite" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="accept-acolyte-invite-form" class="modal-form">
+        <p class="setting-desc" id="invite-pastor-desc">A Pastor invited you to join their Flock.</p>
+        <div class="field">
+          <label for="input-join-pastor-name">Pastor Name</label>
+          <input type="text" id="input-join-pastor-name" class="text-input" placeholder="Pastor's name" maxlength="40" required />
+        </div>
+        <div class="field">
+          <label for="input-join-my-alias">Your Alias <span class="field-hint">(shown to your Pastor)</span></label>
+          <input type="text" id="input-join-my-alias" class="text-input" placeholder="Your name or alias" maxlength="40" required />
+        </div>
+        <p class="setting-desc">You can disconnect anytime from the Pastors menu.</p>
+        <div class="modal-actions">
+          <div class="modal-actions-right">
+            <button class="ghost-btn" id="btn-decline-acolyte-invite" type="button">Close</button>
+            <button class="primary-btn" id="btn-confirm-acolyte-invite" type="submit">Join Flock</button>
           </div>
         </div>
       </form>
@@ -1251,7 +1322,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=89"></script>
-  <script type="module" src="./app.js?v=89"></script>
+  <script src="./base-content.js?v=90"></script>
+  <script type="module" src="./app.js?v=90"></script>
 </body>
 </html>

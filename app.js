@@ -10,22 +10,22 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=89';
+} from './js/crypto.js?v=90';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=89';
-import { createRitualController } from './js/ritual.js?v=89';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=89';
-import { renderQrToCanvas } from './js/qr.js?v=89';
+} from './js/reminders.js?v=90';
+import { createRitualController } from './js/ritual.js?v=90';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=90';
+import { renderQrToCanvas } from './js/qr.js?v=90';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=89';
+} from './js/voice.js?v=90';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -102,6 +102,7 @@ import {
   let pendingSharedConfession = null;
   let pendingSharedPenance = null;
   let pendingPastorInvite = null;
+  let pendingAcolyteInvite = null;
 
   // Pastor Link & RAM-Only Flock Runtime State (never persisted to localStorage)
   let activePastorTab = 'pastors'; // 'pastors' | 'flock'
@@ -2929,6 +2930,22 @@ import {
           if (sessionUnlocked) openPastorInviteModal();
           return;
         }
+      } else if (hash.startsWith('#al=')) {
+        const parts = hash.slice('#al='.length).split('.');
+        const channelId = (parts[0] || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+        const inviteCode = (parts[1] || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+        const keyB64 = parts[2] || '';
+        let pastorName = 'Pastor';
+        if (parts[3]) {
+          try {
+            pastorName = new TextDecoder().decode(base64UrlToBytes(parts[3])).slice(0, 40) || 'Pastor';
+          } catch {}
+        }
+        if (channelId && inviteCode && keyB64) {
+          pendingAcolyteInvite = { channelId, inviteCode, key: keyB64, pastorName };
+          if (sessionUnlocked) openAcolyteInviteModal();
+          return;
+        }
       } else if (hash.startsWith('#e=')) {
         const [rawId, keyB64] = hash.slice('#e='.length).split('.');
         const id = (rawId || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
@@ -3448,6 +3465,7 @@ import {
         else if (pendingSharedConfession) openConfessionReviewModal();
         else if (pendingSharedPenance) openPenanceReceivedModal();
         else if (pendingPastorInvite) openPastorInviteModal();
+        else if (pendingAcolyteInvite) openAcolyteInviteModal();
       } else {
         shakePinDots('Incorrect PIN. Try again.');
       }
@@ -4293,6 +4311,160 @@ import {
     }
   }
 
+  // --- Pastor -> Acolyte Invite Flow (#al=...) ---
+  function openCreateAcolyteInviteModal() {
+    const pastorNameInput = document.getElementById('input-pastor-invite-name');
+    const acolyteNameInput = document.getElementById('input-pastor-invite-acolyte');
+    const resultBox = document.getElementById('acolyte-invite-result');
+    const existingPastorName = state.settings?.userName?.trim() || state.flockLinks?.[0]?.myPastorName || '';
+    if (pastorNameInput) pastorNameInput.value = existingPastorName;
+    if (acolyteNameInput) acolyteNameInput.value = '';
+    if (resultBox) resultBox.hidden = true;
+    document.getElementById('create-acolyte-invite-modal').hidden = false;
+    setTimeout(() => {
+      if (existingPastorName && acolyteNameInput) acolyteNameInput.focus();
+      else pastorNameInput?.focus();
+    }, 30);
+  }
+
+  function closeCreateAcolyteInviteModal() {
+    document.getElementById('create-acolyte-invite-modal').hidden = true;
+  }
+
+  async function createAcolyteInvite(event) {
+    event.preventDefault();
+    const myPastorName = (document.getElementById('input-pastor-invite-name').value.trim() || 'Pastor').slice(0, 40);
+    const acolyteLabel = (document.getElementById('input-pastor-invite-acolyte').value.trim() || 'Pending Acolyte').slice(0, 40);
+    const submitBtn = document.getElementById('btn-submit-create-acolyte-invite');
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Creating...';
+
+    try {
+      const res = await fetch(`${SHARE_API_URL}/channel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: 'pastor' })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Could not create invite link. Check your connection.');
+        return;
+      }
+      const { channelId, pastorToken, inviteCode } = await res.json();
+      const key = generateChannelKeyB64();
+
+      const record = {
+        channelId,
+        key,
+        pastorToken,
+        acolyteAlias: acolyteLabel,
+        myPastorName,
+        linkedAt: Date.now()
+      };
+      state.flockLinks.push(record);
+      saveState();
+      deviceSync?.push(false);
+
+      const pastorB64 = bytesToBase64Url(new TextEncoder().encode(myPastorName));
+      const inviteUrl = `${getCleanAppUrl()}#al=${channelId}.${inviteCode}.${key}.${pastorB64}`;
+
+      document.getElementById('output-acolyte-invite-url').value = inviteUrl;
+      document.getElementById('acolyte-invite-result').hidden = false;
+      renderFlockList();
+      renderFlockPage();
+      showToast('One-time 15-min Acolyte invite created.');
+    } catch {
+      showToast('Could not create invite link. Check your connection.');
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Generate 15-Min Invite Link';
+    }
+  }
+
+  function openAcolyteInviteModal() {
+    if (!pendingAcolyteInvite) return;
+    document.getElementById('invite-pastor-desc').textContent =
+      `${pendingAcolyteInvite.pastorName} invited you to join their Flock.`;
+    document.getElementById('input-join-pastor-name').value = pendingAcolyteInvite.pastorName || 'Pastor';
+    const existingAlias = state.settings?.userName?.trim() || state.pastorLinks?.[0]?.myAlias || '';
+    document.getElementById('input-join-my-alias').value = existingAlias;
+    document.getElementById('acolyte-invite-modal').hidden = false;
+  }
+
+  function closeAcolyteInviteModal() {
+    pendingAcolyteInvite = null;
+    document.getElementById('acolyte-invite-modal').hidden = true;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+
+  async function claimPendingAcolyteInvite(event) {
+    event.preventDefault();
+    if (!pendingAcolyteInvite) return;
+    const pastorName = document.getElementById('input-join-pastor-name').value.trim() || 'Pastor';
+    const myAlias = document.getElementById('input-join-my-alias').value.trim() || 'Acolyte';
+    const btn = document.getElementById('btn-confirm-acolyte-invite');
+    btn.disabled = true;
+    btn.textContent = 'Connecting...';
+
+    try {
+      const res = await fetch(`${SHARE_API_URL}/channel/${pendingAcolyteInvite.channelId}/claim`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inviteCode: pendingAcolyteInvite.inviteCode })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Invite link expired or already used.');
+        closeAcolyteInviteModal();
+        return;
+      }
+      const { ownerToken } = await res.json();
+      if (!ownerToken) {
+        showToast('Invalid invite link.');
+        closeAcolyteInviteModal();
+        return;
+      }
+
+      const existingIdx = state.pastorLinks.findIndex((l) => l.channelId === pendingAcolyteInvite.channelId);
+      const newLink = {
+        channelId: pendingAcolyteInvite.channelId,
+        key: pendingAcolyteInvite.key,
+        ownerToken,
+        myAlias: myAlias.slice(0, 40),
+        pastorAlias: pastorName.slice(0, 40),
+        shareReflections: true,
+        linkedAt: Date.now(),
+        lastSyncedAt: null
+      };
+      if (existingIdx !== -1) state.pastorLinks[existingIdx] = newLink;
+      else state.pastorLinks.push(newLink);
+
+      // Ensure role lets them view their own devotion + Pastor link
+      if (!state.settings.roleChosen) {
+        state.settings.role = 'acolyte';
+        state.settings.roleChosen = true;
+        state.settings.settingsUpdatedAt = Date.now();
+      } else if (getAppRole() === 'pastor') {
+        state.settings.role = 'both';
+        state.settings.settingsUpdatedAt = Date.now();
+      }
+
+      saveState();
+      await syncPastorChannel(newLink);
+      saveState();
+      deviceSync?.push(false);
+      closeAcolyteInviteModal();
+      applyRoleLayout();
+      renderAll();
+      showToast(`Connected to ${pastorName}.`);
+    } catch {
+      showToast('Could not claim invite. Check your connection.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Join Flock';
+    }
+  }
+
   function clearFlockRamCache() {
     flockStatusCache.clear();
     selectedFlockDayMap.clear();
@@ -4329,6 +4501,10 @@ import {
           return;
         }
         const status = await decryptFromShare(json.ct, json.iv, f.key);
+        if (status?.alias && typeof status.alias === 'string' && status.alias.trim() && f.acolyteAlias === 'Pending Acolyte') {
+          f.acolyteAlias = status.alias.trim().slice(0, 40);
+          saveState();
+        }
         flockStatusCache.set(f.channelId, {
           status,
           updatedAt: json.updatedAt || status?.syncedAt || Date.now()
@@ -5395,6 +5571,42 @@ import {
     document.getElementById('btn-sync-pastors').addEventListener('click', () => syncAllPastorChannels(true));
     document.getElementById('btn-refresh-flock').addEventListener('click', () => refreshFlockStatuses());
 
+    // Invite Acolyte modal (Pastor -> Acolyte)
+    document.getElementById('btn-invite-acolyte-page')?.addEventListener('click', openCreateAcolyteInviteModal);
+    document.getElementById('btn-invite-acolyte-empty')?.addEventListener('click', openCreateAcolyteInviteModal);
+    document.getElementById('btn-invite-acolyte-modal')?.addEventListener('click', openCreateAcolyteInviteModal);
+    document.getElementById('create-acolyte-invite-form')?.addEventListener('submit', createAcolyteInvite);
+    document.getElementById('btn-close-create-acolyte-invite')?.addEventListener('click', closeCreateAcolyteInviteModal);
+    document.getElementById('btn-cancel-create-acolyte-invite')?.addEventListener('click', closeCreateAcolyteInviteModal);
+    document.getElementById('create-acolyte-invite-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'create-acolyte-invite-modal') closeCreateAcolyteInviteModal();
+    });
+    document.getElementById('btn-share-acolyte-invite-url')?.addEventListener('click', async () => {
+      const url = document.getElementById('output-acolyte-invite-url').value;
+      if (!url) return;
+      const text = `One-time Flock invite (expires in 15 min) — Devote\n${url}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'Devote — Flock Invite', text });
+          return;
+        } catch {}
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('Invite link copied.');
+      } catch {
+        prompt('Copy invite link:', url);
+      }
+    });
+
+    // Accept Pastor Invite modal (Acolyte opening #al=...)
+    document.getElementById('accept-acolyte-invite-form')?.addEventListener('submit', claimPendingAcolyteInvite);
+    document.getElementById('btn-close-acolyte-invite')?.addEventListener('click', closeAcolyteInviteModal);
+    document.getElementById('btn-decline-acolyte-invite')?.addEventListener('click', closeAcolyteInviteModal);
+    document.getElementById('acolyte-invite-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'acolyte-invite-modal') closeAcolyteInviteModal();
+    });
+
     // Accept Acolyte Invite modal
     document.getElementById('accept-invite-form').addEventListener('submit', claimPendingPastorInvite);
     document.getElementById('btn-close-pastor-invite').addEventListener('click', closePastorInviteModal);
@@ -5756,6 +5968,10 @@ import {
           document.getElementById('send-to-acolyte-modal').hidden = true;
         } else if (!document.getElementById('assign-acolyte-modal').hidden) {
           document.getElementById('assign-acolyte-modal').hidden = true;
+        } else if (!document.getElementById('create-acolyte-invite-modal').hidden) {
+          closeCreateAcolyteInviteModal();
+        } else if (!document.getElementById('acolyte-invite-modal').hidden) {
+          closeAcolyteInviteModal();
         } else if (!document.getElementById('pastor-invite-modal').hidden) {
           closePastorInviteModal();
         } else if (!document.getElementById('pastor-modal').hidden) {
@@ -5815,7 +6031,7 @@ import {
 
   if (state.settings.pinHash && !sessionUnlocked) {
     openPinOverlay('unlock');
-  } else if (!state.settings.roleChosen && !pendingPastorInvite) {
+  } else if (!state.settings.roleChosen && !pendingPastorInvite && !pendingAcolyteInvite) {
     document.getElementById('role-onboarding-modal').hidden = false;
   }
 
