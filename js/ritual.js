@@ -189,14 +189,14 @@ export function createRitualController(ctx) {
     }
 
     if (done) {
-      tapBtn.textContent = 'Verse Complete ✓';
+      tapBtn.textContent = 'Amen ✓';
       tapBtn.disabled = false;
       tapBtn.classList.remove('primary-btn');
       tapBtn.classList.add('ghost-btn', 'is-done');
       nextBtn.classList.remove('ghost-btn');
       nextBtn.classList.add('primary-btn');
     } else {
-      tapBtn.textContent = verseCooldown ? 'Hold a Breath...' : 'I Said This Verse';
+      tapBtn.textContent = verseCooldown ? 'Breathe...' : 'Amen';
       tapBtn.disabled = verseCooldown;
       tapBtn.classList.add('primary-btn');
       tapBtn.classList.remove('ghost-btn', 'is-done');
