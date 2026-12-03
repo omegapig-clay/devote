@@ -1,6 +1,6 @@
 // Guided Daily Service (5-step flexible paced devotion flow) for Devote
 
-import { getExaminationPrompts, getStillnessLine, getSealCompleteLine } from './voice.js?v=80';
+import { getExaminationPrompts, getStillnessLine, getSealCompleteLine } from './voice.js?v=81';
 
 export function createRitualController(ctx) {
   let step = 0; // 0: Stillness, 1: Prayer, 2: Verse, 3: Examination, 4: Seal
@@ -8,6 +8,7 @@ export function createRitualController(ctx) {
   let prayerIdx = 0;
   let promptIdx = Math.floor(Date.now() / 86400000);
   let verseCooldown = false;
+  let recordedThisSession = false;
   let tickInterval = null;
   let breathPhase = 0;
   let breathInterval = null;
@@ -35,6 +36,10 @@ export function createRitualController(ctx) {
       : `Service ${ctx.formatUsageDuration(sec)} · Today ${ctx.formatUsageDuration(todaySec)} / ${goalMins}m`;
 
     if (step === 4) {
+      if (!recordedThisSession && typeof ctx.recordServiceCompleted === 'function') {
+        recordedThisSession = true;
+        ctx.recordServiceCompleted();
+      }
       updateSealStatus();
     }
   }
@@ -132,6 +137,10 @@ export function createRitualController(ctx) {
     }
 
     if (step === 4) {
+      if (!recordedThisSession && typeof ctx.recordServiceCompleted === 'function') {
+        recordedThisSession = true;
+        ctx.recordServiceCompleted();
+      }
       updateSealStatus();
     }
 
@@ -209,6 +218,7 @@ export function createRitualController(ctx) {
     const { index } = ctx.getDisplayedTodayPrayer();
     prayerIdx = index || 0;
     verseCooldown = false;
+    recordedThisSession = false;
     ov.hidden = false;
     document.body.style.overflow = 'hidden';
     renderStep();
@@ -232,6 +242,7 @@ export function createRitualController(ctx) {
       const { index } = ctx.getDisplayedTodayPrayer();
       prayerIdx = index || 0;
       verseCooldown = false;
+      recordedThisSession = false;
       triggerHaptic(12);
       renderStep();
     });
@@ -296,7 +307,8 @@ export function createRitualController(ctx) {
       renderStep();
     });
     document.getElementById('btn-ritual-finish')?.addEventListener('click', () => {
-      if (typeof ctx.recordServiceCompleted === 'function') {
+      if (!recordedThisSession && typeof ctx.recordServiceCompleted === 'function') {
+        recordedThisSession = true;
         ctx.recordServiceCompleted();
       }
       triggerHaptic(22);
