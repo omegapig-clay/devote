@@ -1592,6 +1592,120 @@
     return { logged, penancesCompleted };
   }
 
+  function getDayDevotionBreakdown(key) {
+    const entry = state.checkins[key] || {};
+    const prayersRead = Array.isArray(entry.prayersRead) && entry.prayersRead.length > 0
+      ? entry.prayersRead
+      : (entry.checked && entry.prayerTitle ? [entry.prayerTitle] : []);
+
+    const progressMap = state.mantraProgress?.[key] || {};
+    const versesPracticed = [];
+    Object.entries(progressMap).forEach(([affId, count]) => {
+      const reps = Number(count) || 0;
+      if (reps <= 0) return;
+      const aff = (state.affirmations || []).find((a) => a.id === affId);
+      const target = aff ? (Number(aff.targetReps) || 5) : 5;
+      versesPracticed.push({
+        tag: aff?.tag || 'Verse',
+        text: aff?.text || '(Removed verse)',
+        reps,
+        target,
+        done: reps >= target
+      });
+    });
+
+    return { entry, prayersRead, versesPracticed };
+  }
+
+  function createReflectionCardElement(key, { showDate = true } = {}) {
+    const entry = state.checkins[key] || {};
+    const verseStats = getDayVerseStats(key);
+    const confStats = getDayConfessionStats(key);
+    const { prayersRead, versesPracticed } = getDayDevotionBreakdown(key);
+
+    const hasActivity = Boolean(
+      entry.checked ||
+      (entry.note && entry.note.trim()) ||
+      verseStats.totalReps > 0 ||
+      confStats.logged > 0 ||
+      confStats.penancesCompleted > 0
+    );
+    if (!hasActivity) return null;
+
+    const card = document.createElement('article');
+    card.className = 'journal-entry';
+    const hasNote = Boolean(entry.note && entry.note.trim());
+    const hasDetails = prayersRead.length > 0 || versesPracticed.length > 0;
+
+    const badges = [];
+    if (entry.checked) {
+      badges.push(`<span class="prayer-badge is-resolved">✓ Prayer read</span>`);
+    }
+    if (verseStats.totalReps > 0) {
+      const compText = verseStats.versesCompleted > 0 ? ` (${verseStats.versesCompleted} done)` : '';
+      badges.push(`<span class="prayer-badge is-tag">✓ ${verseStats.totalReps} verse rep${verseStats.totalReps === 1 ? '' : 's'}${compText}</span>`);
+    }
+    if (confStats.logged > 0) {
+      badges.push(`<span class="prayer-badge">${confStats.logged} confession${confStats.logged === 1 ? '' : 's'}</span>`);
+    }
+    if (confStats.penancesCompleted > 0) {
+      badges.push(`<span class="prayer-badge is-resolved">✓ ${confStats.penancesCompleted} penance done</span>`);
+    }
+
+    const prayersDetailHtml = prayersRead.length > 0
+      ? `<div class="journal-detail-group">
+           <span class="journal-detail-label">Prayers Read</span>
+           <ul class="journal-detail-list">${prayersRead.map((t) => `<li>${escapeHtml(displayPublic(t))}</li>`).join('')}</ul>
+         </div>`
+      : '';
+
+    const versesDetailHtml = versesPracticed.length > 0
+      ? `<div class="journal-detail-group">
+           <span class="journal-detail-label">Verses &amp; Mantras</span>
+           <ul class="journal-detail-list">${versesPracticed.map((v) => `
+             <li>
+               <strong>${escapeHtml(displayPublic(v.tag))}:</strong>
+               “${escapeHtml(displayPublic(v.text))}”
+               <span class="journal-verse-meta">${v.reps}/${v.target}${v.done ? ' ✓' : ''}</span>
+             </li>`).join('')}</ul>
+         </div>`
+      : '';
+
+    card.innerHTML = `
+      <div class="journal-entry-head">
+        ${showDate ? `<span class="journal-date">${escapeHtml(formatKeyDate(key))}</span>` : `<span class="journal-date">Daily Reflection</span>`}
+        <div class="journal-entry-head-right">
+          ${entry.prayerTitle ? `<span class="journal-prayer-ref">${escapeHtml(displayPublic(entry.prayerTitle))}</span>` : ''}
+        </div>
+      </div>
+      ${badges.length > 0 ? `<div class="journal-stats-row">${badges.join('')}</div>` : ''}
+      ${hasNote ? `<p class="journal-note">${escapeHtml(entry.note.trim())}</p>` : ''}
+      ${hasDetails ? `<div class="journal-details" hidden>${prayersDetailHtml}${versesDetailHtml}</div>` : ''}
+      <div class="journal-entry-foot">
+        ${hasDetails ? `
+          <button class="journal-expand-btn" data-action="toggle-details" type="button" aria-expanded="false">
+            <span>Prayers &amp; Verses</span>
+            <svg class="journal-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+        ` : '<span></span>'}
+        <button class="text-btn" data-action="share-reflection" type="button">Share</button>
+      </div>
+    `;
+
+    const toggleBtn = card.querySelector('[data-action="toggle-details"]');
+    if (toggleBtn) {
+      const detailsEl = card.querySelector('.journal-details');
+      toggleBtn.addEventListener('click', () => {
+        const nextOpen = detailsEl.hidden;
+        detailsEl.hidden = !nextOpen;
+        card.classList.toggle('is-expanded', nextOpen);
+        toggleBtn.setAttribute('aria-expanded', String(nextOpen));
+      });
+    }
+    card.querySelector('[data-action="share-reflection"]').addEventListener('click', () => shareReflectionEntry(key));
+    return card;
+  }
+
   function renderJournal() {
     const listEl = document.getElementById('journal-list');
     listEl.innerHTML = '';
@@ -1605,67 +1719,25 @@
       if (c.resolvedAt) allKeys.add(getTodayKey(new Date(c.resolvedAt)));
     });
 
-    const entries = Array.from(allKeys)
-      .map((key) => ({
-        key,
-        entry: state.checkins[key] || {},
-        verseStats: getDayVerseStats(key),
-        confStats: getDayConfessionStats(key)
-      }))
-      .filter(({ entry, verseStats, confStats }) =>
-        Boolean(
-          entry.checked ||
-          (entry.note && entry.note.trim()) ||
-          verseStats.totalReps > 0 ||
-          confStats.logged > 0 ||
-          confStats.penancesCompleted > 0
-        )
-      )
-      .sort((a, b) => (a.key < b.key ? 1 : -1));
+    const sortedKeys = Array.from(allKeys).sort((a, b) => (a < b ? 1 : -1));
+    let rendered = 0;
 
-    if (entries.length === 0) {
+    sortedKeys.forEach((key) => {
+      const card = createReflectionCardElement(key, { showDate: true });
+      if (card) {
+        listEl.appendChild(card);
+        rendered++;
+      }
+    });
+
+    if (rendered === 0) {
       listEl.innerHTML = `
         <div class="empty-card">
           <h2>No reflections yet</h2>
           <p>When you mark a prayer as read, repeat verses, log a confession, or jot down a daily note, it will be kept here.</p>
         </div>
       `;
-      return;
     }
-
-    entries.forEach(({ key, entry, verseStats, confStats }) => {
-      const card = document.createElement('article');
-      card.className = 'journal-entry';
-      const hasNote = Boolean(entry.note && entry.note.trim());
-      const badges = [];
-      if (entry.checked) {
-        badges.push(`<span class="prayer-badge is-resolved">✓ Prayer read</span>`);
-      }
-      if (verseStats.totalReps > 0) {
-        const compText = verseStats.versesCompleted > 0 ? ` (${verseStats.versesCompleted} done)` : '';
-        badges.push(`<span class="prayer-badge is-tag">✓ ${verseStats.totalReps} verse rep${verseStats.totalReps === 1 ? '' : 's'}${compText}</span>`);
-      }
-      if (confStats.logged > 0) {
-        badges.push(`<span class="prayer-badge">${confStats.logged} confession${confStats.logged === 1 ? '' : 's'}</span>`);
-      }
-      if (confStats.penancesCompleted > 0) {
-        badges.push(`<span class="prayer-badge is-resolved">✓ ${confStats.penancesCompleted} penance done</span>`);
-      }
-
-      card.innerHTML = `
-        <div class="journal-entry-head">
-          <span class="journal-date">${escapeHtml(formatKeyDate(key))}</span>
-          ${entry.prayerTitle ? `<span class="journal-prayer-ref">${escapeHtml(displayPublic(entry.prayerTitle))}</span>` : ''}
-        </div>
-        ${badges.length > 0 ? `<div class="journal-stats-row">${badges.join('')}</div>` : ''}
-        ${hasNote ? `<p class="journal-note">${escapeHtml(entry.note.trim())}</p>` : ''}
-        <div class="journal-entry-foot">
-          <button class="text-btn" data-action="share-reflection" type="button">Share</button>
-        </div>
-      `;
-      card.querySelector('[data-action="share-reflection"]').addEventListener('click', () => shareReflectionEntry(key));
-      listEl.appendChild(card);
-    });
   }
 
   function syncSettingsUI() {
@@ -3309,7 +3381,7 @@
     }
   }
 
-  function renderSelectedDayDetail() {
+  function updateSelectedDayTimeText() {
     const detailEl = document.getElementById('calendar-day-detail');
     if (!detailEl || !selectedCalendarKey) return;
     const goal = getDailyUsageGoalSeconds();
@@ -3323,6 +3395,21 @@
       detailEl.textContent = `${label} · ${formatUsageDuration(sec)} (${formatUsageDuration(goal - sec)} to ${goalMins}m)`;
     } else {
       detailEl.textContent = `${label} · No time logged`;
+    }
+  }
+
+  function renderSelectedDayDetail() {
+    updateSelectedDayTimeText();
+    const cardHost = document.getElementById('calendar-day-card');
+    if (cardHost && selectedCalendarKey) {
+      cardHost.innerHTML = '';
+      const card = createReflectionCardElement(selectedCalendarKey, { showDate: false });
+      if (card) {
+        cardHost.appendChild(card);
+        cardHost.hidden = false;
+      } else {
+        cardHost.hidden = true;
+      }
     }
   }
 
@@ -3477,7 +3564,7 @@
         renderUsageCalendar();
       } else {
         updateCalendarTodayBanner();
-        if (selectedCalendarKey === todayKey) renderSelectedDayDetail();
+        if (selectedCalendarKey === todayKey) updateSelectedDayTimeText();
       }
     }
   }

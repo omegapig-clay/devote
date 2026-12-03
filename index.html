@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=40" />
+  <link rel="stylesheet" href="./styles.css?v=41" />
 </head>
 <body>
   <div class="app-shell">
@@ -604,7 +604,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=27" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">Devote v2.40</div>
+              <div class="setting-label">Devote v2.41</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -804,6 +804,9 @@
             <span class="calendar-legend-item"><span class="calendar-swatch is-goal"></span>5m+</span>
           </div>
         </div>
+
+        <!-- Selected Day Reflection Card -->
+        <div id="calendar-day-card" class="calendar-day-card" hidden></div>
       </div>
     </div>
   </div>
@@ -880,11 +883,11 @@
           </div>
         </div>
 
-        <!-- PANEL: MY FLOCK (Pastor View — RAM-Only) -->
+        <!-- PANEL: MY FLOCK (Pastor View) -->
         <div id="pastor-panel-flock" class="pastor-panel" hidden>
           <div class="pastor-section">
             <div class="pastor-section-header">
-              <span class="settings-group-title">My Acolytes <span class="field-hint">(RAM-only · never cached)</span></span>
+              <span class="settings-group-title">My Acolytes</span>
               <button class="ghost-btn btn-sm" id="btn-refresh-flock" type="button">Refresh</button>
             </div>
             <div id="flock-list" class="pastor-stack"></div>
@@ -917,7 +920,7 @@
           <label for="input-accept-my-pastor-name">Your Name <span class="field-hint">(shown on assignments you send)</span></label>
           <input type="text" id="input-accept-my-pastor-name" class="text-input" placeholder="e.g., Pastor Jay" maxlength="40" required />
         </div>
-        <p class="setting-desc">Their status is E2E encrypted and decrypted in memory only — never saved to your device storage.</p>
+        <p class="setting-desc">Encrypted end-to-end. You can remove them from your Flock anytime.</p>
         <div class="modal-actions">
           <div class="modal-actions-right">
             <button class="ghost-btn" id="btn-decline-pastor-invite" type="button">Close</button>
@@ -972,7 +975,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=40"></script>
-  <script src="./app.js?v=40"></script>
+  <script src="./base-content.js?v=41"></script>
+  <script src="./app.js?v=41"></script>
 </body>
 </html>

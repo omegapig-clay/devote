@@ -1790,6 +1790,101 @@ code {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  max-height: 78vh;
+  overflow-y: auto;
+}
+
+.calendar-day-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.calendar-day-card .journal-entry {
+  margin: 0;
+  background: var(--surface-inset);
+}
+
+/* Expandable Reflections Card Details */
+.journal-entry-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.journal-expand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.78rem;
+  font-weight: 500;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.journal-expand-btn:hover {
+  color: var(--ink);
+}
+
+.journal-chevron {
+  width: 15px;
+  height: 15px;
+  transition: transform 0.2s ease;
+}
+
+.journal-entry.is-expanded .journal-chevron {
+  transform: rotate(180deg);
+}
+
+.journal-details {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.journal-detail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.journal-detail-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.journal-detail-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--ink);
+}
+
+.journal-verse-meta {
+  color: var(--done);
+  font-weight: 600;
+  font-size: 0.78rem;
+  margin-left: 4px;
+}
+
+.journal-entry-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .calendar-today-card {
