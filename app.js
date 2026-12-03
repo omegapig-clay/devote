@@ -1,3 +1,22 @@
+import {
+  bytesToBase64Url,
+  base64UrlToBytes,
+  encodeBase64Url,
+  decodeBase64Url,
+  compressToBase64Url,
+  decompressFromBase64Url,
+  hashPin,
+  generateChannelKeyB64,
+  encryptForShare,
+  encryptWithKey,
+  decryptFromShare
+} from './js/crypto.js?v=50';
+import {
+  downloadFile,
+  exportPrayerReminderIcs as exportPrayerIcsFile,
+  exportConfessionReminderIcs as exportConfessionIcsFile
+} from './js/reminders.js?v=50';
+
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
   const LEGACY_STORAGE_KEY = 'selah_prayer_app_v1';
@@ -35,6 +54,7 @@
       theme: 'cobalt', // 'cobalt' | 'blackout'
       fontSize: 'normal',
       rotation: 'cycle',
+      userName: '',
       usageGoalMinutes: 5,
       bannerDismissed: false,
       autoBlank: true,
@@ -150,6 +170,11 @@
     ]
   };
 
+  function getDisplayUserName() {
+    if (state.settings?.publicReading) return '';
+    return String(state.settings?.userName || '').trim();
+  }
+
   function getGreeting(date = new Date()) {
     const h = date.getHours();
     const bucket =
@@ -158,7 +183,11 @@
       h >= 17 && h < 22 ? LITURGICAL_GREETINGS.evening :
       LITURGICAL_GREETINGS.night;
     const idx = ((getLocalDayNumber(date) % bucket.length) + bucket.length) % bucket.length;
-    return bucket[idx];
+    const raw = bucket[idx];
+    const name = getDisplayUserName();
+    if (!name) return raw;
+    const dotIdx = raw.indexOf('.');
+    return dotIdx > 0 ? `${raw.slice(0, dotIdx)}, ${name}${raw.slice(dotIdx)}` : `${raw} ${name}`;
   }
 
   // --- Persistence & Non-Destructive Base Content Sync ---
@@ -293,25 +322,6 @@
     toastTimer = setTimeout(() => {
       el.hidden = true;
     }, 2600);
-  }
-
-  // --- Crypto / PIN Hashing ---
-  async function hashPin(pin) {
-    const text = `boibible-pin-v2::${pin}`;
-    if (window.crypto && window.crypto.subtle) {
-      const data = new TextEncoder().encode(text);
-      const digest = await window.crypto.subtle.digest('SHA-256', data);
-      return Array.from(new Uint8Array(digest))
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
-    }
-    // Lightweight deterministic fallback if subtle crypto is unavailable on non-HTTPS LAN
-    let h = 2166136261;
-    for (let i = 0; i < text.length; i++) {
-      h ^= text.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return 'fallback-' + (h >>> 0).toString(16);
   }
 
   // --- Daily Rotation ---
@@ -1743,6 +1753,14 @@
   }
 
   function syncSettingsUI() {
+    const nameInput = document.getElementById('input-user-name');
+    if (nameInput && document.activeElement !== nameInput) {
+      nameInput.value = state.settings.userName || '';
+    }
+    const goalSelect = document.getElementById('select-usage-goal');
+    if (goalSelect) {
+      goalSelect.value = String(state.settings.usageGoalMinutes || 5);
+    }
     document.getElementById('select-theme').value = state.settings.theme;
     document.getElementById('select-font-size').value = state.settings.fontSize;
     document.getElementById('select-rotation').value = state.settings.rotation;
@@ -2007,42 +2025,6 @@
   }
 
   // --- Shareable Prayers (Clean Text + Compact Compressed Import Links) ---
-  function bytesToBase64Url(bytes) {
-    let binary = '';
-    bytes.forEach((b) => { binary += String.fromCharCode(b); });
-    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  }
-
-  function base64UrlToBytes(b64) {
-    const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
-    const binary = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + pad);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return bytes;
-  }
-
-  function encodeBase64Url(str) {
-    return bytesToBase64Url(new TextEncoder().encode(str));
-  }
-
-  function decodeBase64Url(b64) {
-    return new TextDecoder().decode(base64UrlToBytes(b64));
-  }
-
-  async function compressToBase64Url(str) {
-    if (typeof CompressionStream === 'undefined') return null;
-    const stream = new Blob([str]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-    const buf = await new Response(stream).arrayBuffer();
-    return bytesToBase64Url(new Uint8Array(buf));
-  }
-
-  async function decompressFromBase64Url(b64) {
-    if (typeof DecompressionStream === 'undefined') return null;
-    const bytes = base64UrlToBytes(b64);
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return await new Response(stream).text();
-  }
-
   function isUneditedBasePrayer(prayer) {
     if (!prayer || !prayer.isBase) return false;
     const baseMatch = (BASE.prayers || []).find((bp) => bp.id === prayer.id);
@@ -2053,52 +2035,6 @@
     if (!aff || !aff.isBase) return false;
     const baseMatch = (BASE.affirmations || []).find((ba) => ba.id === aff.id);
     return Boolean(baseMatch && baseMatch.text === aff.text);
-  }
-
-  async function encryptForShare(payload) {
-    if (!window.crypto || !window.crypto.subtle) return null;
-    const rawKey = new Uint8Array(16); // 128-bit AES-GCM key (22 Base64URL chars)
-    const iv = new Uint8Array(12);     // 96-bit random IV
-    crypto.getRandomValues(rawKey);
-    crypto.getRandomValues(iv);
-    const cryptoKey = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt']);
-    const plaintext = new TextEncoder().encode(JSON.stringify(payload));
-    const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cryptoKey, plaintext);
-    return {
-      ct: bytesToBase64Url(new Uint8Array(cipherBuf)),
-      iv: bytesToBase64Url(iv),
-      key: bytesToBase64Url(rawKey)
-    };
-  }
-
-  async function decryptFromShare(ctB64, ivB64, keyB64) {
-    if (!window.crypto || !window.crypto.subtle) return null;
-    const rawKey = base64UrlToBytes(keyB64);
-    const iv = base64UrlToBytes(ivB64);
-    const ct = base64UrlToBytes(ctB64);
-    const cryptoKey = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['decrypt']);
-    const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, cryptoKey, ct);
-    return JSON.parse(new TextDecoder().decode(plainBuf));
-  }
-
-  function generateChannelKeyB64() {
-    const rawKey = new Uint8Array(16);
-    crypto.getRandomValues(rawKey);
-    return bytesToBase64Url(rawKey);
-  }
-
-  async function encryptWithKey(payload, keyB64) {
-    if (!window.crypto || !window.crypto.subtle) return null;
-    const rawKey = base64UrlToBytes(keyB64);
-    const iv = new Uint8Array(12);
-    crypto.getRandomValues(iv);
-    const cryptoKey = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt']);
-    const plaintext = new TextEncoder().encode(JSON.stringify(payload));
-    const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cryptoKey, plaintext);
-    return {
-      ct: bytesToBase64Url(new Uint8Array(cipherBuf)),
-      iv: bytesToBase64Url(iv)
-    };
   }
 
   async function createEncryptedShareHash(payload) {
@@ -2817,96 +2753,12 @@
   }
 
   // --- Reminders & RFC 5545 .ics Calendar Export ---
-  function buildIcsContent({ uid, summary, description, timeStr, rrule }) {
-    const [hh, mm] = (timeStr || '08:00').split(':').map((n) => parseInt(n, 10) || 0);
-    const now = new Date();
-    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
-    if (start.getTime() < now.getTime()) {
-      start.setDate(start.getDate() + 1);
-    }
-
-    const pad = (n) => String(n).padStart(2, '0');
-    const dtStartLocal =
-      `${start.getFullYear()}${pad(start.getMonth() + 1)}${pad(start.getDate())}` +
-      `T${pad(start.getHours())}${pad(start.getMinutes())}00`;
-    const dtStampUtc =
-      `${now.getUTCFullYear()}${pad(now.getUTCMonth() + 1)}${pad(now.getUTCDate())}` +
-      `T${pad(now.getUTCHours())}${pad(now.getUTCMinutes())}${pad(now.getUTCSeconds())}Z`;
-
-    const appUrl = `${window.location.origin}${window.location.pathname}`;
-    const safeDesc = `${description}\\nOpen Devote: ${appUrl}`;
-
-    return [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      'PRODID:-//Devote//Daily Reminders//EN',
-      'CALSCALE:GREGORIAN',
-      'BEGIN:VEVENT',
-      `UID:${uid}@devote`,
-      `DTSTAMP:${dtStampUtc}`,
-      `DTSTART:${dtStartLocal}`,
-      'DURATION:PT10M',
-      `RRULE:${rrule}`,
-      `SUMMARY:${summary}`,
-      `DESCRIPTION:${safeDesc}`,
-      `URL:${appUrl}`,
-      'BEGIN:VALARM',
-      'ACTION:DISPLAY',
-      `DESCRIPTION:${summary}`,
-      'TRIGGER:PT0M',
-      'END:VALARM',
-      'END:VEVENT',
-      'END:VCALENDAR'
-    ].join('\r\n');
-  }
-
-  function downloadFile(filename, content, mimeType) {
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
   function exportPrayerReminderIcs() {
-    const timeStr = state.settings.prayerReminderTime || '08:00';
-    const ics = buildIcsContent({
-      uid: 'daily-prayer-reminder',
-      summary: 'Devote — Daily Prayer',
-      description: 'Take a quiet moment for your daily prayer and micro-prayer.',
-      timeStr,
-      rrule: 'FREQ=DAILY'
-    });
-    downloadFile('devote-daily-prayer.ics', ics, 'text/calendar;charset=utf-8');
-    showToast('Prayer reminder (.ics) downloaded.');
+    exportPrayerIcsFile(state.settings, showToast);
   }
 
   function exportConfessionReminderIcs() {
-    const cadence = state.settings.confessionCadence || 'every3';
-    if (cadence === 'off') {
-      showToast('Set a Confession cadence first (Daily, Every 3 Days, or Weekly).');
-      return;
-    }
-    const timeStr = state.settings.confessionReminderTime || '21:00';
-    const day = state.settings.confessionDay || 'SU';
-    const rrule =
-      cadence === 'daily'
-        ? 'FREQ=DAILY'
-        : cadence === 'every3'
-        ? 'FREQ=DAILY;INTERVAL=3'
-        : `FREQ=WEEKLY;BYDAY=${day}`;
-
-    const ics = buildIcsContent({
-      uid: 'confession-checkin-reminder',
-      summary: 'Devote — Confession Check-In',
-      description: 'Check in, log what you are carrying, and review any pending resolutions.',
-      timeStr,
-      rrule
-    });
-    downloadFile('devote-confession-reminder.ics', ics, 'text/calendar;charset=utf-8');
-    showToast('Confession reminder (.ics) downloaded.');
+    exportConfessionIcsFile(state.settings, showToast);
   }
 
   async function enableBrowserNotifications() {
@@ -3398,14 +3250,26 @@
     fillEl.style.width = `${pct}%`;
 
     const streak = getUsageStreak();
+    const name = getDisplayUserName();
+    const nameTag = name ? `, ${name}` : '';
+    const MILESTONE_NOTES = {
+      100: `100 days of devotion${nameTag}. An unbreakable foundation.`,
+      30: `30 days unbroken${nameTag}. A full month of steady discipline.`,
+      14: `14 days straight${nameTag}. Two weeks of faithful rhythm.`,
+      7: `7 days unbroken${nameTag}. A full week of devotion sealed.`
+    };
     if (reached) {
-      msgEl.textContent = streak >= 3
-        ? `${streak} days strong. Your devotion is taking root.`
-        : 'Daily goal met. Keep the rhythm unbroken.';
+      if (MILESTONE_NOTES[streak]) {
+        msgEl.textContent = MILESTONE_NOTES[streak];
+      } else {
+        msgEl.textContent = streak >= 3
+          ? `${streak} days strong${nameTag}. Your devotion is taking root.`
+          : `Daily goal met${nameTag}. Keep the rhythm unbroken.`;
+      }
     } else {
       const remaining = goal - todaySec;
       msgEl.textContent = todaySec === 0
-        ? `Spend ${goalMins} minutes in Devote to light up today.`
+        ? `Spend ${goalMins} minutes in Devote to light up today${nameTag}.`
         : `${formatUsageDuration(remaining)} more today to light up this box.`;
     }
   }
@@ -3518,10 +3382,17 @@
     }
 
     // Update monthly & streak stats
+    const goalMins = Math.round(goal / 60);
     document.getElementById('calendar-month-count').textContent = `${daysMetInMonth} / ${daysInMonth}`;
     const streak = getUsageStreak();
     document.getElementById('calendar-streak-count').textContent =
       streak === 1 ? '1 day' : `${streak} days`;
+    const streakLabel = document.getElementById('calendar-streak-label');
+    if (streakLabel) streakLabel.textContent = `${goalMins}m+ usage streak`;
+    const legUnder = document.getElementById('calendar-legend-under');
+    const legOver = document.getElementById('calendar-legend-over');
+    if (legUnder) legUnder.textContent = `< ${goalMins}m`;
+    if (legOver) legOver.textContent = `${goalMins}m+`;
 
     renderSelectedDayDetail();
   }
@@ -3579,7 +3450,14 @@
       unsavedUsageSec = 0;
       saveState();
       updateCalendarGoalDot();
-      showToast(`${Math.round(goal / 60)} minutes of devotion reached today.`);
+      const streakNow = getUsageStreak();
+      const name = getDisplayUserName();
+      const nameTag = name ? `, ${name}` : '';
+      if ([7, 14, 30, 100].includes(streakNow)) {
+        showToast(`Milestone reached: ${streakNow}-day devotion streak${nameTag}!`);
+      } else {
+        showToast(`${Math.round(goal / 60)} minutes of devotion reached today${nameTag}.`);
+      }
       schedulePastorSync();
     } else if (forceSave || unsavedUsageSec >= 10) {
       unsavedUsageSec = 0;
@@ -4758,7 +4636,7 @@
       box.hidden = !box.hidden;
       document.getElementById('pastor-invite-result').hidden = true;
       if (!box.hidden) {
-        const lastAlias = state.pastorLinks?.[0]?.myAlias || '';
+        const lastAlias = state.settings.userName?.trim() || state.pastorLinks?.[0]?.myAlias || '';
         document.getElementById('input-my-alias').value = lastAlias;
         document.getElementById('input-pastor-alias').value = '';
         document.getElementById(lastAlias ? 'input-pastor-alias' : 'input-my-alias').focus();
@@ -4859,6 +4737,22 @@
     });
     document.getElementById('btn-close-settings').addEventListener('click', () => { settingsModal.hidden = true; });
     settingsModal.addEventListener('click', (e) => { if (e.target.id === 'settings-modal') settingsModal.hidden = true; });
+
+    document.getElementById('input-user-name').addEventListener('input', (e) => {
+      state.settings.userName = e.target.value.slice(0, 40);
+      saveState();
+      renderToday();
+    });
+    document.getElementById('select-usage-goal').addEventListener('change', (e) => {
+      const mins = Math.max(1, parseInt(e.target.value, 10) || 5);
+      state.settings.usageGoalMinutes = mins;
+      saveState();
+      updateCalendarGoalDot();
+      const calModal = document.getElementById('calendar-modal');
+      if (calModal && !calModal.hidden) renderUsageCalendar();
+      schedulePastorSync();
+      showToast(`Daily Calendar goal set to ${mins} minutes.`);
+    });
 
     document.getElementById('select-theme').addEventListener('change', (e) => {
       state.settings.theme = e.target.value;

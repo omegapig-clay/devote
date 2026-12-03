@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=45" />
+  <link rel="stylesheet" href="./styles.css?v=50" />
 </head>
 <body>
   <div class="app-shell">
@@ -461,6 +461,31 @@
         <button class="icon-btn icon-btn-sm" id="btn-close-settings" type="button" aria-label="Close">✕</button>
       </div>
       <div class="settings-body">
+        <!-- Personalization -->
+        <div class="settings-group-title">Personalization</div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Your Name / Title</div>
+            <div class="setting-desc">Stored locally for greetings, calendar &amp; Pastor invites. Hidden in Public Reading Mode.</div>
+          </div>
+          <input type="text" id="input-user-name" class="text-input" style="max-width: 210px;" placeholder="e.g., pigClay (optional)" maxlength="40" />
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Daily Calendar Goal</div>
+            <div class="setting-desc">Active minutes needed each day to light up your Devotion Calendar.</div>
+          </div>
+          <select id="select-usage-goal" class="select-input">
+            <option value="5">5 minutes</option>
+            <option value="10">10 minutes</option>
+            <option value="15">15 minutes</option>
+            <option value="30">30 minutes</option>
+          </select>
+        </div>
+
+        <hr class="divider" />
+
         <!-- Appearance -->
         <div class="settings-group-title">Appearance</div>
         <div class="setting-row">
@@ -604,7 +629,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=27" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">Devote v2.45</div>
+              <div class="setting-label">Devote v2.50</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -770,7 +795,7 @@
           </div>
           <div class="calendar-stat-pill">
             <span class="calendar-stat-value" id="calendar-streak-count">0 days</span>
-            <span class="calendar-stat-label">5m+ usage streak</span>
+            <span class="calendar-stat-label" id="calendar-streak-label">5m+ usage streak</span>
           </div>
         </div>
 
@@ -800,8 +825,8 @@
         <div class="calendar-footer">
           <p class="calendar-day-detail" id="calendar-day-detail"></p>
           <div class="calendar-legend" aria-hidden="true">
-            <span class="calendar-legend-item"><span class="calendar-swatch is-partial"></span>&lt; 5m</span>
-            <span class="calendar-legend-item"><span class="calendar-swatch is-goal"></span>5m+</span>
+            <span class="calendar-legend-item"><span class="calendar-swatch is-partial"></span><span id="calendar-legend-under">&lt; 5m</span></span>
+            <span class="calendar-legend-item"><span class="calendar-swatch is-goal"></span><span id="calendar-legend-over">5m+</span></span>
           </div>
         </div>
 
@@ -975,7 +1000,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=45"></script>
-  <script src="./app.js?v=45"></script>
+  <script src="./base-content.js?v=50"></script>
+  <script type="module" src="./app.js?v=50"></script>
 </body>
 </html>
