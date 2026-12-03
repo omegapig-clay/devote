@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=50" />
+  <link rel="stylesheet" href="./styles.css?v=60" />
 </head>
 <body>
   <div class="app-shell">
@@ -96,10 +96,13 @@
             <p class="today-greeting" id="today-greeting">Good morning</p>
             <p class="today-date" id="today-date"></p>
           </div>
-          <button class="ghost-btn" id="btn-quiet-mode" type="button" title="Enter calm reading mode">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-            <span id="quiet-mode-label">Quiet Mode</span>
-          </button>
+          <div class="today-header-actions">
+            <button class="primary-btn btn-sm" id="btn-begin-ritual" type="button" title="Start 5-minute guided devotion">Begin Ritual</button>
+            <button class="ghost-btn" id="btn-quiet-mode" type="button" title="Enter calm reading mode">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span id="quiet-mode-label">Quiet Mode</span>
+            </button>
+          </div>
         </div>
 
         <!-- Daily Prayer Card -->
@@ -242,8 +245,8 @@
         </div>
       </section>
 
-      <!-- VIEW: CONFESSIONS -->
-      <section class="view" id="view-confessions" aria-label="Confessions">
+      <!-- VIEW: CONFESSIONS & PENANCE -->
+      <section class="view" id="view-confessions" aria-label="Confessions and Penance">
         <div class="section-header">
           <div>
             <h1 class="section-title" id="confessions-view-title">Confessions</h1>
@@ -252,17 +255,38 @@
           <div class="section-header-actions">
             <button class="ghost-btn" id="btn-share-bundle" type="button" hidden>Share Carried (0)</button>
             <button class="primary-btn" id="btn-new-confession" type="button">+ New Confession</button>
+            <button class="primary-btn" id="btn-new-penance" type="button" hidden>+ Add Penance</button>
           </div>
         </div>
 
-        <div class="tag-filter" id="confession-status-filter" role="group" aria-label="Filter confessions by status">
-          <button class="filter-pill is-active" data-status="all" type="button">All</button>
-          <button class="filter-pill" data-status="carried" type="button">Carried</button>
-          <button class="filter-pill" data-status="confessed" type="button">Confessed</button>
-          <button class="filter-pill" data-status="resolved" type="button">Resolved</button>
+        <!-- Sub-Tabs: Confessions | Penance -->
+        <div class="sub-tabs" role="tablist" aria-label="Confessions and Penance sections">
+          <button class="sub-tab is-active" data-conf-subtab="confessions" id="subtab-confessions" role="tab" aria-selected="true" type="button">Confessions</button>
+          <button class="sub-tab" data-conf-subtab="penance" id="subtab-penance" role="tab" aria-selected="false" type="button">
+            Penance <span class="nav-badge" id="subtab-penance-badge" hidden>0</span>
+          </button>
         </div>
 
-        <div class="confessions-list" id="confessions-list"></div>
+        <!-- Sub-view: Confessions -->
+        <div id="subview-confessions">
+          <div class="tag-filter" id="confession-status-filter" role="group" aria-label="Filter confessions by status">
+            <button class="filter-pill is-active" data-status="all" type="button">All</button>
+            <button class="filter-pill" data-status="carried" type="button">Carried</button>
+            <button class="filter-pill" data-status="confessed" type="button">Confessed</button>
+            <button class="filter-pill" data-status="resolved" type="button">Resolved</button>
+          </div>
+          <div class="confessions-list" id="confessions-list"></div>
+        </div>
+
+        <!-- Sub-view: Penance -->
+        <div id="subview-penance" hidden>
+          <div class="tag-filter" id="penance-status-filter" role="group" aria-label="Filter penances by status">
+            <button class="filter-pill is-active" data-penance-status="pending" type="button">Pending</button>
+            <button class="filter-pill" data-penance-status="done" type="button">Completed</button>
+            <button class="filter-pill" data-penance-status="all" type="button">All</button>
+          </div>
+          <div class="confessions-list" id="penance-list"></div>
+        </div>
       </section>
 
       <!-- VIEW: REFLECTIONS JOURNAL -->
@@ -465,10 +489,10 @@
         <div class="settings-group-title">Personalization</div>
         <div class="setting-row">
           <div>
-            <div class="setting-label">Your Name / Title</div>
-            <div class="setting-desc">Stored locally for greetings, calendar &amp; Pastor invites. Hidden in Public Reading Mode.</div>
+            <div class="setting-label">Display Name</div>
+            <div class="setting-desc">Stored locally for greetings, ritual, calendar &amp; Pastor invites. Hidden in Public Reading Mode.</div>
           </div>
-          <input type="text" id="input-user-name" class="text-input" style="max-width: 210px;" placeholder="e.g., pigClay (optional)" maxlength="40" />
+          <input type="text" id="input-user-name" class="text-input" style="max-width: 210px;" placeholder="(optional)" maxlength="40" />
         </div>
 
         <div class="setting-row">
@@ -482,6 +506,14 @@
             <option value="15">15 minutes</option>
             <option value="30">30 minutes</option>
           </select>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Ritual Haptics</div>
+            <div class="setting-desc">Subtle phone vibration on breathing cues and verse reps during Guided Ritual.</div>
+          </div>
+          <button class="ghost-btn btn-sm" id="btn-settings-haptics" type="button">On</button>
         </div>
 
         <hr class="divider" />
@@ -629,7 +661,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=27" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">Devote v2.50</div>
+              <div class="setting-label">Devote v2.60</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -870,11 +902,11 @@
               <div class="field-row">
                 <div class="field">
                   <label for="input-my-alias">Your Alias <span class="field-hint">(shown to Pastor)</span></label>
-                  <input type="text" id="input-my-alias" class="text-input" placeholder="e.g., pigClay" maxlength="40" required />
+                  <input type="text" id="input-my-alias" class="text-input" placeholder="Your name or alias" maxlength="40" required />
                 </div>
                 <div class="field">
                   <label for="input-pastor-alias">Pastor's Name</label>
-                  <input type="text" id="input-pastor-alias" class="text-input" placeholder="e.g., Pastor Jay" maxlength="40" required />
+                  <input type="text" id="input-pastor-alias" class="text-input" placeholder="Pastor's name" maxlength="40" required />
                 </div>
               </div>
               <div class="pastor-inline-actions">
@@ -939,11 +971,11 @@
         <p class="setting-desc" id="invite-acolyte-desc">An Acolyte invited you to oversee their devotion.</p>
         <div class="field">
           <label for="input-accept-acolyte-alias">Acolyte Name</label>
-          <input type="text" id="input-accept-acolyte-alias" class="text-input" placeholder="e.g., pigClay" maxlength="40" required />
+          <input type="text" id="input-accept-acolyte-alias" class="text-input" placeholder="Acolyte's name" maxlength="40" required />
         </div>
         <div class="field">
           <label for="input-accept-my-pastor-name">Your Name <span class="field-hint">(shown on assignments you send)</span></label>
-          <input type="text" id="input-accept-my-pastor-name" class="text-input" placeholder="e.g., Pastor Jay" maxlength="40" required />
+          <input type="text" id="input-accept-my-pastor-name" class="text-input" placeholder="Your name" maxlength="40" required />
         </div>
         <p class="setting-desc">Encrypted end-to-end. You can remove them from your Flock anytime.</p>
         <div class="modal-actions">
@@ -994,13 +1026,97 @@
     </div>
   </div>
 
+  <!-- GUIDED DAILY RITUAL OVERLAY -->
+  <div class="quiet-overlay ritual-overlay" id="ritual-overlay" hidden aria-modal="true" role="dialog" aria-label="Guided Daily Ritual">
+    <div class="quiet-top-bar ritual-top-bar">
+      <div class="ritual-top-left">
+        <div class="ritual-step-dots" id="ritual-step-dots" aria-hidden="true">
+          <span class="ritual-dot is-active"></span>
+          <span class="ritual-dot"></span>
+          <span class="ritual-dot"></span>
+          <span class="ritual-dot"></span>
+          <span class="ritual-dot"></span>
+        </div>
+        <span class="ritual-elapsed" id="ritual-elapsed">Ritual 0m 00s</span>
+      </div>
+      <button class="ghost-btn btn-sm" id="btn-ritual-exit" type="button">Exit Ritual</button>
+    </div>
+
+    <div class="ritual-stage">
+      <!-- Step 1: Stillness -->
+      <div class="ritual-step" id="ritual-step-0">
+        <span class="prayer-tag">Step 1 · Stillness</span>
+        <div class="ritual-breath-ring" aria-hidden="true"></div>
+        <h2 class="ritual-heading" id="ritual-stillness-title">Be still.</h2>
+        <p class="ritual-cue" id="ritual-breath-cue">Breathe in slowly...</p>
+        <p class="ritual-sub">Take a quiet moment to kneel or sit upright and lay down distraction before you begin.</p>
+        <div class="ritual-actions">
+          <button class="primary-btn" id="btn-ritual-start-prayer" type="button">Begin Prayer →</button>
+        </div>
+      </div>
+
+      <!-- Step 2: Daily Prayer -->
+      <div class="ritual-step" id="ritual-step-1" hidden>
+        <span class="prayer-tag" id="ritual-prayer-tag">Daily Prayer</span>
+        <h2 class="ritual-heading" id="ritual-prayer-title"></h2>
+        <div class="ritual-prayer-body" id="ritual-prayer-body"></div>
+        <div class="ritual-actions">
+          <button class="ghost-btn" id="btn-ritual-another-prayer" type="button" hidden>Read Another Prayer</button>
+          <button class="primary-btn" id="btn-ritual-prayer-done" type="button">Mark Prayed &amp; Continue →</button>
+        </div>
+      </div>
+
+      <!-- Step 3: Paced Verse Recitation -->
+      <div class="ritual-step" id="ritual-step-2" hidden>
+        <span class="prayer-tag" id="ritual-verse-tag">Daily Verse</span>
+        <blockquote class="ritual-verse-quote" id="ritual-verse-text"></blockquote>
+        <div class="ritual-progress-wrap">
+          <div class="calendar-progress-track"><div class="calendar-progress-fill" id="ritual-verse-fill" style="width: 0%"></div></div>
+          <span class="ritual-verse-count" id="ritual-verse-count">0 / 5</span>
+        </div>
+        <div class="ritual-actions">
+          <button class="primary-btn" id="btn-ritual-verse-tap" type="button">Recite (0/5)</button>
+          <button class="ghost-btn" id="btn-ritual-to-examine" type="button">Continue to Examination →</button>
+        </div>
+      </div>
+
+      <!-- Step 4: Examination & Reflection -->
+      <div class="ritual-step" id="ritual-step-3" hidden>
+        <span class="prayer-tag">Step 4 · Examination</span>
+        <h2 class="ritual-heading">Quiet Reflection</h2>
+        <div class="ritual-prompt-card">
+          <p class="ritual-prompt-text" id="ritual-prompt-text"></p>
+          <button class="text-btn" id="btn-ritual-shuffle-prompt" type="button">New Prompt</button>
+        </div>
+        <textarea id="ritual-reflection-input" class="reflection-input" rows="5" placeholder="Write honestly for today..."></textarea>
+        <div class="ritual-actions">
+          <button class="ghost-btn" id="btn-ritual-log-confession" type="button">Log a Confession</button>
+          <button class="primary-btn" id="btn-ritual-to-seal" type="button">Continue to Seal →</button>
+        </div>
+      </div>
+
+      <!-- Step 5: Closing Seal -->
+      <div class="ritual-step" id="ritual-step-4" hidden>
+        <span class="prayer-tag">Step 5 · Closing Seal</span>
+        <h2 class="ritual-heading" id="ritual-seal-title">Devotion sealed.</h2>
+        <div class="ritual-progress-wrap">
+          <div class="calendar-progress-track"><div class="calendar-progress-fill" id="ritual-seal-fill" style="width: 0%"></div></div>
+        </div>
+        <p class="ritual-sub" id="ritual-seal-note"></p>
+        <div class="ritual-actions">
+          <button class="primary-btn" id="btn-ritual-finish" type="button">Finish Ritual</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- AUTO-BLANK PRIVACY CURTAIN (shown when app/tab loses focus) -->
   <div class="privacy-curtain" id="privacy-curtain" hidden aria-hidden="true"></div>
 
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=50"></script>
-  <script type="module" src="./app.js?v=50"></script>
+  <script src="./base-content.js?v=60"></script>
+  <script type="module" src="./app.js?v=60"></script>
 </body>
 </html>

@@ -1,0 +1,267 @@
+// Guided Daily Ritual Mode (5-step flexible paced devotion flow) for Devote
+
+const EXAMINATION_PROMPTS = [
+  'Where did you resist today, and where did you serve cleanly?',
+  'What moment today called for more humility or discipline?',
+  'What habit or distraction tried to pull you off course?',
+  'How can you carry steadier focus into the hours ahead?',
+  'What are you grateful for — and what do you need to lay down?',
+  'Where did you honor your commitments, even when no one was watching?'
+];
+
+export function createRitualController(ctx) {
+  let step = 0; // 0: Stillness, 1: Prayer, 2: Verse, 3: Examination, 4: Seal
+  let startedAt = 0;
+  let prayerIdx = 0;
+  let promptIdx = Math.floor(Date.now() / 86400000) % EXAMINATION_PROMPTS.length;
+  let verseCooldown = false;
+  let tickInterval = null;
+  let breathPhase = 0;
+  let breathInterval = null;
+
+  const overlay = () => document.getElementById('ritual-overlay');
+
+  function triggerHaptic(ms = 14) {
+    try {
+      const s = ctx.getState();
+      if (s.settings?.haptics !== false && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(ms);
+      }
+    } catch {}
+  }
+
+  function updateElapsedBar() {
+    const el = document.getElementById('ritual-elapsed');
+    if (!el || !startedAt) return;
+    const sec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+    const todaySec = ctx.getTodayUsageSeconds();
+    const goalSec = ctx.getDailyUsageGoalSeconds();
+    const goalMins = Math.round(goalSec / 60);
+    el.textContent = todaySec >= goalSec
+      ? `Ritual ${ctx.formatUsageDuration(sec)} · ${goalMins}m goal met ✓`
+      : `Ritual ${ctx.formatUsageDuration(sec)} · Today ${ctx.formatUsageDuration(todaySec)} / ${goalMins}m`;
+
+    if (step === 4) {
+      updateSealStatus();
+    }
+  }
+
+  function updateSealStatus() {
+    const todaySec = ctx.getTodayUsageSeconds();
+    const goalSec = ctx.getDailyUsageGoalSeconds();
+    const goalMins = Math.round(goalSec / 60);
+    const pct = Math.min(100, Math.round((todaySec / goalSec) * 100));
+    const fill = document.getElementById('ritual-seal-fill');
+    const note = document.getElementById('ritual-seal-note');
+    const title = document.getElementById('ritual-seal-title');
+    if (!fill || !note || !title) return;
+
+    fill.style.width = `${pct}%`;
+    const name = ctx.getDisplayUserName();
+    const nameTag = name ? `, ${name}` : '';
+    if (todaySec >= goalSec) {
+      title.textContent = `Devotion sealed${nameTag}.`;
+      note.textContent = `You have reached your ${goalMins}-minute goal for today (${ctx.formatUsageDuration(todaySec)}). Carry this quiet discipline forward.`;
+    } else {
+      const rem = goalSec - todaySec;
+      title.textContent = `Almost sealed${nameTag}.`;
+      note.textContent = `${ctx.formatUsageDuration(rem)} of quiet stillness remaining to light up today's ${goalMins}-minute box — linger here, or finish whenever you're ready.`;
+    }
+  }
+
+  function startBreathLoop() {
+    clearInterval(breathInterval);
+    breathPhase = 0;
+    const cueEl = document.getElementById('ritual-breath-cue');
+    if (cueEl) cueEl.textContent = 'Breathe in slowly...';
+    breathInterval = setInterval(() => {
+      breathPhase = (breathPhase + 1) % 2;
+      const el = document.getElementById('ritual-breath-cue');
+      if (el) el.textContent = breathPhase === 0 ? 'Breathe in slowly...' : 'Exhale and let go...';
+      if (step === 0) triggerHaptic(10);
+    }, 4000);
+  }
+
+  function renderStep() {
+    // Update step dots
+    document.querySelectorAll('#ritual-step-dots .ritual-dot').forEach((dot, idx) => {
+      dot.classList.toggle('is-active', idx === step);
+      dot.classList.toggle('is-done', idx < step);
+    });
+
+    // Show active step panel
+    for (let i = 0; i < 5; i++) {
+      const panel = document.getElementById(`ritual-step-${i}`);
+      if (panel) panel.hidden = i !== step;
+    }
+
+    const name = ctx.getDisplayUserName();
+    const nameTag = name ? `, ${name}` : '';
+
+    if (step === 0) {
+      document.getElementById('ritual-stillness-title').textContent = `Be still${nameTag}.`;
+      startBreathLoop();
+    } else {
+      clearInterval(breathInterval);
+    }
+
+    if (step === 1) {
+      const active = ctx.getActivePrayers();
+      const prayer = active.length > 0 ? active[((prayerIdx % active.length) + active.length) % active.length] : null;
+      const nextPrayerBtn = document.getElementById('btn-ritual-another-prayer');
+      if (prayer) {
+        document.getElementById('ritual-prayer-tag').textContent = prayer.tag || 'Daily Prayer';
+        document.getElementById('ritual-prayer-title').textContent = ctx.displayPublic(prayer.title);
+        document.getElementById('ritual-prayer-body').textContent = ctx.displayPublic(prayer.body);
+        const alreadyRead = ctx.isPrayerReadInEntry(prayer);
+        document.getElementById('btn-ritual-prayer-done').textContent = alreadyRead ? 'Continue to Verse →' : 'Mark Prayed & Continue →';
+        nextPrayerBtn.hidden = active.length <= 1;
+      } else {
+        document.getElementById('ritual-prayer-tag').textContent = 'Prayer';
+        document.getElementById('ritual-prayer-title').textContent = 'Quiet Prayer';
+        document.getElementById('ritual-prayer-body').textContent = 'Take a quiet moment in personal prayer.';
+        document.getElementById('btn-ritual-prayer-done').textContent = 'Continue to Verse →';
+        nextPrayerBtn.hidden = true;
+      }
+    }
+
+    if (step === 2) {
+      renderRitualVerse();
+    }
+
+    if (step === 3) {
+      document.getElementById('ritual-prompt-text').textContent = EXAMINATION_PROMPTS[promptIdx % EXAMINATION_PROMPTS.length];
+      const input = document.getElementById('ritual-reflection-input');
+      input.value = ctx.getTodayReflection() || '';
+    }
+
+    if (step === 4) {
+      updateSealStatus();
+    }
+
+    updateElapsedBar();
+    const ov = overlay();
+    if (ov) ov.scrollTop = 0;
+  }
+
+  function renderRitualVerse() {
+    const mantra = ctx.getDisplayedTodayMantra();
+    const quoteEl = document.getElementById('ritual-verse-text');
+    const tagEl = document.getElementById('ritual-verse-tag');
+    const countEl = document.getElementById('ritual-verse-count');
+    const tapBtn = document.getElementById('btn-ritual-verse-tap');
+    const fillEl = document.getElementById('ritual-verse-fill');
+
+    if (!mantra) {
+      tagEl.textContent = 'Verse';
+      quoteEl.textContent = 'Hold a quiet intention in your mind.';
+      countEl.textContent = '';
+      tapBtn.hidden = true;
+      fillEl.style.width = '100%';
+      return;
+    }
+
+    tapBtn.hidden = false;
+    const count = ctx.getMantraProgress(mantra.id);
+    const target = Number(mantra.targetReps) || 5;
+    const done = count >= target;
+    tagEl.textContent = mantra.tag || 'Daily Verse';
+    quoteEl.textContent = `“${ctx.displayPublic(mantra.text)}”`;
+    countEl.textContent = `${count} / ${target}`;
+    fillEl.style.width = `${Math.min(100, Math.round((count / target) * 100))}%`;
+    tapBtn.textContent = done ? `Completed (${count}/${target}) ✓` : (verseCooldown ? 'Breathe & Recite...' : `Recite (${count}/${target})`);
+    tapBtn.disabled = verseCooldown;
+    tapBtn.classList.toggle('is-done', done);
+  }
+
+  function open() {
+    const ov = overlay();
+    if (!ov) return;
+    step = 0;
+    startedAt = Date.now();
+    const { index } = ctx.getDisplayedTodayPrayer();
+    prayerIdx = index || 0;
+    verseCooldown = false;
+    ov.hidden = false;
+    document.body.style.overflow = 'hidden';
+    renderStep();
+    clearInterval(tickInterval);
+    tickInterval = setInterval(updateElapsedBar, 1000);
+  }
+
+  function close() {
+    const ov = overlay();
+    if (ov) ov.hidden = true;
+    document.body.style.overflow = '';
+    clearInterval(tickInterval);
+    clearInterval(breathInterval);
+    ctx.onClose();
+  }
+
+  function bind() {
+    document.getElementById('btn-ritual-exit')?.addEventListener('click', close);
+    document.getElementById('btn-ritual-start-prayer')?.addEventListener('click', () => {
+      triggerHaptic(14);
+      step = 1;
+      renderStep();
+    });
+    document.getElementById('btn-ritual-another-prayer')?.addEventListener('click', () => {
+      const active = ctx.getActivePrayers();
+      const curr = active.length > 0 ? active[((prayerIdx % active.length) + active.length) % active.length] : null;
+      if (curr && !ctx.isPrayerReadInEntry(curr)) {
+        ctx.markPrayerRead(curr);
+      }
+      prayerIdx++;
+      triggerHaptic(12);
+      renderStep();
+    });
+    document.getElementById('btn-ritual-prayer-done')?.addEventListener('click', () => {
+      const active = ctx.getActivePrayers();
+      const curr = active.length > 0 ? active[((prayerIdx % active.length) + active.length) % active.length] : null;
+      if (curr && !ctx.isPrayerReadInEntry(curr)) {
+        ctx.markPrayerRead(curr);
+      }
+      triggerHaptic(16);
+      step = 2;
+      renderStep();
+    });
+    document.getElementById('btn-ritual-verse-tap')?.addEventListener('click', () => {
+      if (verseCooldown) return;
+      ctx.tapMantra();
+      triggerHaptic(18);
+      verseCooldown = true;
+      renderRitualVerse();
+      setTimeout(() => {
+        verseCooldown = false;
+        if (step === 2) renderRitualVerse();
+      }, 1500);
+    });
+    document.getElementById('btn-ritual-to-examine')?.addEventListener('click', () => {
+      triggerHaptic(14);
+      step = 3;
+      renderStep();
+    });
+    document.getElementById('btn-ritual-shuffle-prompt')?.addEventListener('click', () => {
+      promptIdx = (promptIdx + 1) % EXAMINATION_PROMPTS.length;
+      document.getElementById('ritual-prompt-text').textContent = EXAMINATION_PROMPTS[promptIdx];
+    });
+    document.getElementById('ritual-reflection-input')?.addEventListener('input', (e) => {
+      ctx.saveReflection(e.target.value);
+    });
+    document.getElementById('btn-ritual-log-confession')?.addEventListener('click', () => {
+      close();
+      ctx.openNewConfession();
+    });
+    document.getElementById('btn-ritual-to-seal')?.addEventListener('click', () => {
+      triggerHaptic(18);
+      step = 4;
+      renderStep();
+    });
+    document.getElementById('btn-ritual-finish')?.addEventListener('click', () => {
+      triggerHaptic(22);
+      close();
+    });
+  }
+
+  return { open, close, bind, isOpen: () => Boolean(overlay() && !overlay().hidden) };
+}

@@ -10,12 +10,13 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=50';
+} from './js/crypto.js?v=60';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=50';
+} from './js/reminders.js?v=60';
+import { createRitualController } from './js/ritual.js?v=60';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -56,6 +57,7 @@ import {
       rotation: 'cycle',
       userName: '',
       usageGoalMinutes: 5,
+      haptics: true,
       bannerDismissed: false,
       autoBlank: true,
       publicReading: false,
@@ -73,6 +75,8 @@ import {
   let state = loadAndSyncState();
   let currentView = 'today';
   let currentPrayersSubtab = 'prayers'; // 'prayers' | 'micro'
+  let currentConfessionsSubtab = 'confessions'; // 'confessions' | 'penance'
+  let penanceStatusFilter = 'pending'; // 'pending' | 'done' | 'all'
   let todayOffset = 0;
   let mantraOffset = 0;
   let activeTagFilter = 'All';
@@ -850,12 +854,66 @@ import {
     });
   }
 
-  // --- Confessions Rendering ---
+  // --- Confessions & Penance Rendering ---
+  function isStandalonePenance(conf) {
+    if (!conf) return false;
+    return Boolean(
+      conf.isStandalonePenance ||
+      conf.body === '(Assigned by Pastor)' ||
+      conf.body === '(Assigned penance)'
+    );
+  }
+
   function renderConfessions() {
-    const carried = state.confessions.filter((c) => c.status === 'carried');
+    const isPenanceTab = currentConfessionsSubtab === 'penance';
+    const subConfBtn = document.getElementById('subtab-confessions');
+    const subPenBtn = document.getElementById('subtab-penance');
+    if (subConfBtn && subPenBtn) {
+      subConfBtn.classList.toggle('is-active', !isPenanceTab);
+      subPenBtn.classList.toggle('is-active', isPenanceTab);
+      subConfBtn.setAttribute('aria-selected', String(!isPenanceTab));
+      subPenBtn.setAttribute('aria-selected', String(isPenanceTab));
+    }
+    const subviewConf = document.getElementById('subview-confessions');
+    const subviewPen = document.getElementById('subview-penance');
+    if (subviewConf && subviewPen) {
+      subviewConf.hidden = isPenanceTab;
+      subviewPen.hidden = !isPenanceTab;
+    }
+
+    const titleEl = document.getElementById('confessions-view-title');
+    const subEl = document.getElementById('confessions-view-subtitle');
+    if (titleEl && subEl) {
+      if (isPenanceTab) {
+        titleEl.textContent = 'Penance';
+        subEl.textContent = 'Track assigned penances and resolutions. Complete honestly and share proof when done.';
+      } else {
+        titleEl.textContent = 'Confessions';
+        subEl.textContent = "Get it off your chest. Keep it private, or share when you're ready.";
+      }
+    }
+
+    const realConfessions = state.confessions.filter((c) => !isStandalonePenance(c));
+    const carried = realConfessions.filter((c) => c.status === 'carried');
     const bundleBtn = document.getElementById('btn-share-bundle');
-    bundleBtn.hidden = carried.length === 0;
+    bundleBtn.hidden = isPenanceTab || carried.length === 0;
     bundleBtn.textContent = `Share Carried (${carried.length})`;
+    document.getElementById('btn-new-confession').hidden = isPenanceTab;
+    const newPenBtn = document.getElementById('btn-new-penance');
+    if (newPenBtn) newPenBtn.hidden = !isPenanceTab;
+
+    // Update pending penance badge
+    const pendingPenances = state.confessions.filter((c) => c.penance && !c.penanceDone);
+    const penBadge = document.getElementById('subtab-penance-badge');
+    if (penBadge) {
+      penBadge.hidden = pendingPenances.length === 0;
+      penBadge.textContent = String(pendingPenances.length);
+    }
+
+    if (isPenanceTab) {
+      renderPenanceList();
+      return;
+    }
 
     document.querySelectorAll('#confession-status-filter .filter-pill').forEach((pill) => {
       pill.classList.toggle('is-active', pill.dataset.status === confessionStatusFilter);
@@ -864,15 +922,15 @@ import {
     const listEl = document.getElementById('confessions-list');
     listEl.innerHTML = '';
 
-    const filtered = state.confessions
+    const filtered = realConfessions
       .filter((c) => confessionStatusFilter === 'all' || c.status === confessionStatusFilter)
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
     if (filtered.length === 0) {
       listEl.innerHTML = `
         <div class="empty-card">
-          <h2>${state.confessions.length === 0 ? 'Nothing carried right now' : 'No confessions in this view'}</h2>
-          <p>${state.confessions.length === 0 ? 'Write down what is weighing on you. Keep it private here, or share it when you are ready.' : 'Try another status filter above.'}</p>
+          <h2>${realConfessions.length === 0 ? 'Nothing carried right now' : 'No confessions in this view'}</h2>
+          <p>${realConfessions.length === 0 ? 'Write down what is weighing on you. Keep it private here, or share it when you are ready.' : 'Try another status filter above.'}</p>
         </div>
       `;
       return;
@@ -974,6 +1032,106 @@ import {
       const proofBtn = card.querySelector('[data-action="share-proof"]');
       if (proofBtn) proofBtn.addEventListener('click', () => sharePenanceProof(conf));
       card.querySelector('[data-action="share"]').addEventListener('click', () => shareSingleConfession(conf));
+      card.querySelector('[data-action="edit"]').addEventListener('click', () => openConfessionModal(conf));
+
+      listEl.appendChild(card);
+    });
+  }
+
+  function renderPenanceList() {
+    document.querySelectorAll('#penance-status-filter .filter-pill').forEach((pill) => {
+      pill.classList.toggle('is-active', pill.dataset.penanceStatus === penanceStatusFilter);
+    });
+
+    const listEl = document.getElementById('penance-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    const allPenances = state.confessions
+      .filter((c) => c.penance && c.penance.trim())
+      .sort((a, b) => {
+        if (Boolean(a.penanceDone) !== Boolean(b.penanceDone)) {
+          return a.penanceDone ? 1 : -1;
+        }
+        return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+      });
+
+    const filtered = allPenances.filter((c) => {
+      if (penanceStatusFilter === 'pending') return !c.penanceDone;
+      if (penanceStatusFilter === 'done') return Boolean(c.penanceDone);
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = `
+        <div class="empty-card">
+          <h2>${allPenances.length === 0 ? 'No penances assigned' : (penanceStatusFilter === 'pending' ? 'All penances completed' : 'No penances in this view')}</h2>
+          <p>${allPenances.length === 0 ? 'Penances assigned by your Pastor — or added to a confession — will appear here as an accountability checklist.' : 'Switch filters above to view your full penance history.'}</p>
+        </div>
+      `;
+      return;
+    }
+
+    filtered.forEach((conf) => {
+      const card = document.createElement('article');
+      card.className = 'confession-item';
+      const standalone = isStandalonePenance(conf);
+      const assignedBadge = conf.assignedBy
+        ? `<span class="assigned-pill">Assigned by ${escapeHtml(displayPublic(conf.assignedBy))}</span>`
+        : '';
+      const statusBadge = conf.penanceDone
+        ? `<span class="prayer-badge is-resolved">Completed ✓</span>`
+        : `<span class="prayer-badge is-confessed">Pending</span>`;
+      const contextLine = !standalone && conf.body
+        ? `<p class="setting-desc" style="margin: 0 0 8px;">From [${escapeHtml(conf.category || 'Confession')}]: ${escapeHtml(conf.body.slice(0, 110))}${conf.body.length > 110 ? '…' : ''}</p>`
+        : '';
+
+      card.innerHTML = `
+        <div class="prayer-item-top">
+          <div class="prayer-item-title-row">
+            ${statusBadge}
+            ${assignedBadge}
+          </div>
+          <span class="confession-time">${escapeHtml(formatTimestamp(conf.updatedAt || conf.createdAt))}</span>
+        </div>
+        ${contextLine}
+        <label class="penance-box ${conf.penanceDone ? 'is-completed' : ''}">
+          <input type="checkbox" data-action="toggle-penance" ${conf.penanceDone ? 'checked' : ''} />
+          <span class="penance-label">${escapeHtml(conf.penance)}</span>
+        </label>
+        <div class="prayer-item-actions">
+          ${conf.penanceDone ? '<button class="text-btn" data-action="share-proof" type="button">Share Proof</button>' : ''}
+          <button class="text-btn" data-action="edit" type="button">Edit</button>
+        </div>
+      `;
+
+      const penCheck = card.querySelector('[data-action="toggle-penance"]');
+      penCheck.addEventListener('change', (e) => {
+        if (e.target.checked) {
+          const ok = confirm('Have you honestly completed this penance and are ready to mark it Completed?');
+          if (!ok) {
+            e.target.checked = false;
+            return;
+          }
+          conf.penanceDone = true;
+          conf.status = 'resolved';
+          conf.resolvedAt = Date.now();
+          showToast('Penance completed. You can now share Proof.');
+        } else {
+          conf.penanceDone = false;
+          if (conf.status === 'resolved') conf.status = 'confessed';
+          conf.resolvedAt = null;
+        }
+        conf.updatedAt = Date.now();
+        saveState();
+        renderConfessions();
+        renderNavBadges();
+        renderJournal();
+        schedulePastorSync();
+      });
+
+      const proofBtn = card.querySelector('[data-action="share-proof"]');
+      if (proofBtn) proofBtn.addEventListener('click', () => sharePenanceProof(conf));
       card.querySelector('[data-action="edit"]').addEventListener('click', () => openConfessionModal(conf));
 
       listEl.appendChild(card);
@@ -1778,6 +1936,8 @@ import {
     document.getElementById('btn-remove-pin').hidden = !hasPin;
     document.getElementById('btn-settings-autoblank').textContent = state.settings.autoBlank !== false ? 'On' : 'Off';
     document.getElementById('btn-settings-public').textContent = state.settings.publicReading ? 'On' : 'Off';
+    const hapticsBtn = document.getElementById('btn-settings-haptics');
+    if (hapticsBtn) hapticsBtn.textContent = state.settings.haptics !== false ? 'On' : 'Off';
 
     const notifBtn = document.getElementById('btn-enable-notifs');
     const notifDesc = document.getElementById('notif-status-desc');
@@ -4516,6 +4676,55 @@ import {
       shareReflectionEntry(getTodayKey());
     });
 
+    // Guided Daily Ritual Mode
+    const ritual = createRitualController({
+      getState: () => state,
+      getDisplayUserName,
+      displayPublic,
+      getDisplayedTodayPrayer,
+      getActivePrayers,
+      isPrayerReadInEntry: (prayer) => isPrayerReadInEntry(state.checkins[getTodayKey()], prayer),
+      markPrayerRead: (prayer) => {
+        const todayKey = getTodayKey();
+        const prev = state.checkins[todayKey] || {};
+        const ids = [...getTodayPrayersReadIds(prev)];
+        const titles = Array.isArray(prev.prayersRead) ? [...prev.prayersRead] : [];
+        if (prayer && !ids.includes(prayer.id)) ids.push(prayer.id);
+        if (prayer?.title && !titles.includes(prayer.title)) titles.push(prayer.title);
+        state.checkins[todayKey] = {
+          ...prev,
+          checked: true,
+          prayerId: prayer?.id || prev.prayerId || null,
+          prayerTitle: prayer?.title || prev.prayerTitle || '',
+          prayersReadIds: ids,
+          prayersRead: titles,
+          updatedAt: Date.now()
+        };
+        saveState();
+        renderToday();
+        renderJournal();
+        schedulePastorSync();
+      },
+      getDisplayedTodayMantra,
+      getMantraProgress: (affId) => Number(state.mantraProgress?.[getTodayKey()]?.[affId] || 0),
+      tapMantra: tapMantraCounter,
+      getTodayReflection: () => state.checkins?.[getTodayKey()]?.note || '',
+      saveReflection: handleReflectionInput,
+      getTodayUsageSeconds: () => getUsageSecondsForKey(getTodayKey()),
+      getDailyUsageGoalSeconds,
+      formatUsageDuration,
+      openNewConfession: () => {
+        switchView('confessions');
+        openConfessionModal(null);
+      },
+      onClose: () => {
+        renderAll();
+        schedulePastorSync();
+      }
+    });
+    ritual.bind();
+    document.getElementById('btn-begin-ritual')?.addEventListener('click', () => ritual.open());
+
     // Quiet mode
     const quietOverlay = document.getElementById('quiet-overlay');
     document.getElementById('btn-quiet-mode').addEventListener('click', () => {
@@ -4540,12 +4749,31 @@ import {
       renderAffirmationsList();
     });
 
-    // Confessions controls
+    // Confessions & Penance controls
+    document.querySelectorAll('[data-conf-subtab]').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        currentConfessionsSubtab = tab.dataset.confSubtab;
+        renderConfessions();
+      });
+    });
     document.getElementById('btn-new-confession').addEventListener('click', () => openConfessionModal(null));
+    document.getElementById('btn-new-penance')?.addEventListener('click', () => {
+      openConfessionModal(null);
+      document.getElementById('input-confession-category').value = 'Penance';
+      document.getElementById('input-confession-status').value = 'confessed';
+      document.getElementById('input-confession-body').value = '(Assigned by Pastor)';
+      document.getElementById('input-confession-penance').focus();
+    });
     document.getElementById('btn-share-bundle').addEventListener('click', shareCarriedBundle);
     document.querySelectorAll('#confession-status-filter .filter-pill').forEach((pill) => {
       pill.addEventListener('click', () => {
         confessionStatusFilter = pill.dataset.status;
+        renderConfessions();
+      });
+    });
+    document.querySelectorAll('#penance-status-filter .filter-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        penanceStatusFilter = pill.dataset.penanceStatus;
         renderConfessions();
       });
     });
@@ -4754,6 +4982,13 @@ import {
       showToast(`Daily Calendar goal set to ${mins} minutes.`);
     });
 
+    document.getElementById('btn-settings-haptics')?.addEventListener('click', () => {
+      state.settings.haptics = state.settings.haptics === false;
+      saveState();
+      syncSettingsUI();
+      showToast(state.settings.haptics ? 'Ritual haptics ON' : 'Ritual haptics OFF');
+    });
+
     document.getElementById('select-theme').addEventListener('change', (e) => {
       state.settings.theme = e.target.value;
       saveState();
@@ -4857,7 +5092,9 @@ import {
       }
 
       if (e.key === 'Escape') {
-        if (!quietOverlay.hidden) {
+        if (!document.getElementById('ritual-overlay').hidden) {
+          document.getElementById('btn-ritual-exit')?.click();
+        } else if (!quietOverlay.hidden) {
           quietOverlay.hidden = true;
           document.body.style.overflow = '';
         } else if (!document.getElementById('prayer-modal').hidden) {
