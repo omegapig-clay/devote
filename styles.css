@@ -2973,17 +2973,27 @@ code {
 #ritual-reflection-input {
   width: 100%;
   text-align: left;
-  background: rgba(17, 21, 32, 0.44);
+  background: rgba(17, 21, 32, 0.52);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
 }
 
+#ritual-reflection-input::placeholder {
+  color: var(--ink-secondary);
+  opacity: 0.92;
+}
+
 [data-theme="blackout"] #ritual-reflection-input {
-  background: rgba(10, 13, 20, 0.44);
+  background: rgba(10, 13, 20, 0.52);
 }
 
 [data-theme="leather"] #ritual-reflection-input {
-  background: rgba(28, 20, 16, 0.44);
+  background: rgba(28, 20, 16, 0.52);
+}
+
+[data-theme="leather"] #ritual-reflection-input::placeholder {
+  color: #D2C0AC;
+  opacity: 0.92;
 }
 
 .ritual-actions {

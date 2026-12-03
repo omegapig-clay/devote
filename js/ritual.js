@@ -1,13 +1,6 @@
-// Guided Daily Ritual Mode (5-step flexible paced devotion flow) for Devote
+// Guided Daily Service (5-step flexible paced devotion flow) for Devote
 
-const EXAMINATION_PROMPTS = [
-  'Where did you resist today, and where did you serve cleanly?',
-  'What moment today called for more humility or discipline?',
-  'What habit or distraction tried to pull you off course?',
-  'How can you carry steadier focus into the hours ahead?',
-  'What are you grateful for — and what do you need to lay down?',
-  'Where did you honor your commitments, even when no one was watching?'
-];
+import { EXAMINATION_PROMPTS, getStillnessLine, getSealCompleteLine } from './voice.js?v=77';
 
 export function createRitualController(ctx) {
   let step = 0; // 0: Stillness, 1: Prayer, 2: Verse, 3: Examination, 4: Seal
@@ -61,7 +54,8 @@ export function createRitualController(ctx) {
     const nameTag = name ? `, ${name}` : '';
     if (todaySec >= goalSec) {
       title.textContent = `Devotion sealed${nameTag}.`;
-      note.textContent = `You reached your ${goalMins}-minute goal for today (${ctx.formatUsageDuration(todaySec)}). Carry this quiet discipline forward.`;
+      const dayNum = Math.floor(Date.now() / 86400000);
+      note.textContent = getSealCompleteLine(dayNum, goalMins, ctx.formatUsageDuration(todaySec));
     } else {
       const rem = goalSec - todaySec;
       title.textContent = `Almost sealed${nameTag}.`;
@@ -100,6 +94,8 @@ export function createRitualController(ctx) {
 
     if (step === 0) {
       document.getElementById('ritual-stillness-title').textContent = `Be still${nameTag}.`;
+      const subEl = document.querySelector('#ritual-step-0 .ritual-sub');
+      if (subEl) subEl.textContent = getStillnessLine(Math.floor(Date.now() / 86400000));
       startBreathLoop();
     } else {
       clearInterval(breathInterval);

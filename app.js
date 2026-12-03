@@ -10,15 +10,21 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=76';
+} from './js/crypto.js?v=77';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=76';
-import { createRitualController } from './js/ritual.js?v=76';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=76';
-import { renderQrToCanvas } from './js/qr.js?v=76';
+} from './js/reminders.js?v=77';
+import { createRitualController } from './js/ritual.js?v=77';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=77';
+import { renderQrToCanvas } from './js/qr.js?v=77';
+import {
+  getDailyGreeting,
+  getConfessionNudge,
+  getCalendarEncourage,
+  getActionToast
+} from './js/voice.js?v=77';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -157,47 +163,30 @@ import { renderQrToCanvas } from './js/qr.js?v=76';
     });
   }
 
-  const LITURGICAL_GREETINGS = {
-    morning: [
-      'Morning offering. Bow your head and begin.',
-      'Rise in devotion. Honor those above you.',
-      'Present yourself. Begin the day clean.'
-    ],
-    afternoon: [
-      'Stay faithful in the small things.',
-      'Hold your place. Serve without excuse.',
-      'Midday watch. Keep your spirit moldable.'
-    ],
-    evening: [
-      'Evening vespers. Kneel and give account.',
-      'Bring what you carried to the altar.',
-      'Lay down your pride before the night.'
-    ],
-    night: [
-      'Night watch. Rest so you can serve tomorrow.',
-      'Keep the vigil. Quiet your mind.',
-      'All is quiet. Tend the vessel for morning.'
-    ]
-  };
-
   function getDisplayUserName() {
     if (state.settings?.publicReading) return '';
     return String(state.settings?.userName || '').trim();
   }
 
+  function didMissYesterday(date = new Date()) {
+    const todayKey = getTodayKey(date);
+    const yest = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1);
+    const yestKey = getTodayKey(yest);
+    const allCheckedKeys = Object.keys(state.checkins || {}).filter((k) => state.checkins[k]?.checked);
+    const hasEarlierHistory = allCheckedKeys.some((k) => k < yestKey);
+    const checkedYesterday = Boolean(state.checkins?.[yestKey]?.checked);
+    return hasEarlierHistory && !checkedYesterday && !state.checkins?.[todayKey]?.checked;
+  }
+
   function getGreeting(date = new Date()) {
-    const h = date.getHours();
-    const bucket =
-      h >= 5 && h < 12 ? LITURGICAL_GREETINGS.morning :
-      h >= 12 && h < 17 ? LITURGICAL_GREETINGS.afternoon :
-      h >= 17 && h < 22 ? LITURGICAL_GREETINGS.evening :
-      LITURGICAL_GREETINGS.night;
-    const idx = ((getLocalDayNumber(date) % bucket.length) + bucket.length) % bucket.length;
-    const raw = bucket[idx];
-    const name = getDisplayUserName();
-    if (!name) return raw;
-    const dotIdx = raw.indexOf('.');
-    return dotIdx > 0 ? `${raw.slice(0, dotIdx)}, ${name}${raw.slice(dotIdx)}` : `${raw} ${name}`;
+    const todayKey = getTodayKey(date);
+    return getDailyGreeting({
+      date,
+      dayNumber: getLocalDayNumber(date),
+      name: getDisplayUserName(),
+      missedYesterday: didMissYesterday(date),
+      prayedToday: Boolean(state.checkins?.[todayKey]?.checked)
+    });
   }
 
   // --- Persistence & Non-Destructive Base Content Sync ---
@@ -502,10 +491,11 @@ import { renderQrToCanvas } from './js/qr.js?v=76';
     const carriedCount = state.confessions.filter((c) => c.status === 'carried').length;
     if (isConfessionOverdue()) {
       nudgeBanner.hidden = false;
+      const nudgeLine = getConfessionNudge(getLocalDayNumber());
       document.getElementById('confession-nudge-text').textContent =
         carriedCount > 0
-          ? `You have ${carriedCount} unshared confession${carriedCount === 1 ? '' : 's'} waiting.`
-          : `It's been a while since your last confession check-in.`;
+          ? `You have ${carriedCount} carried confession${carriedCount === 1 ? '' : 's'} waiting. ${nudgeLine}`
+          : nudgeLine;
     } else {
       nudgeBanner.hidden = true;
     }
@@ -1126,7 +1116,7 @@ import { renderQrToCanvas } from './js/qr.js?v=76';
           conf.penanceDone = true;
           conf.status = 'resolved';
           conf.resolvedAt = Date.now();
-          showToast('Penance completed. You can now share Proof.');
+          showToast(getActionToast('penance'));
         } else {
           conf.penanceDone = false;
           if (conf.status === 'resolved') conf.status = 'confessed';
@@ -2110,7 +2100,7 @@ import { renderQrToCanvas } from './js/qr.js?v=76';
     schedulePastorSync();
 
     if (next === (Number(mantra.targetReps) || 5)) {
-      showToast('Verse repetitions complete.');
+      showToast(getActionToast('verse'));
     }
   }
 
@@ -3461,28 +3451,16 @@ import { renderQrToCanvas } from './js/qr.js?v=76';
     fillEl.style.width = `${pct}%`;
 
     const streak = getUsageStreak();
-    const name = getDisplayUserName();
-    const nameTag = name ? `, ${name}` : '';
-    const MILESTONE_NOTES = {
-      100: `100 days of devotion${nameTag}. An unbreakable foundation.`,
-      30: `30 days unbroken${nameTag}. A full month of steady discipline.`,
-      14: `14 days straight${nameTag}. Two weeks of faithful rhythm.`,
-      7: `7 days unbroken${nameTag}. A full week of devotion sealed.`
-    };
-    if (reached) {
-      if (MILESTONE_NOTES[streak]) {
-        msgEl.textContent = MILESTONE_NOTES[streak];
-      } else {
-        msgEl.textContent = streak >= 3
-          ? `${streak} days strong${nameTag}. Your devotion is taking root.`
-          : `Daily goal met${nameTag}. Keep the rhythm unbroken.`;
-      }
-    } else {
-      const remaining = goal - todaySec;
-      msgEl.textContent = todaySec === 0
-        ? `Spend ${goalMins} minutes in Devote to light up today${nameTag}.`
-        : `${formatUsageDuration(remaining)} more today to light up this box.`;
-    }
+    const remaining = Math.max(0, goal - todaySec);
+    msgEl.textContent = getCalendarEncourage({
+      dayNumber: getLocalDayNumber(),
+      streak,
+      goalMet: reached,
+      goalMins,
+      todaySec,
+      remStr: formatUsageDuration(remaining),
+      name: getDisplayUserName()
+    });
   }
 
   function updateSelectedDayTimeText() {
@@ -3673,14 +3651,11 @@ import { renderQrToCanvas } from './js/qr.js?v=76';
       unsavedUsageSec = 0;
       saveState();
       updateCalendarGoalDot();
-      const streakNow = getUsageStreak();
-      const name = getDisplayUserName();
-      const nameTag = name ? `, ${name}` : '';
-      if ([7, 14, 30, 100].includes(streakNow)) {
-        showToast(`Milestone reached: ${streakNow}-day devotion streak${nameTag}!`);
-      } else {
-        showToast(`${Math.round(goal / 60)} minutes of devotion reached today${nameTag}.`);
-      }
+      showToast(getActionToast('goal', {
+        name: getDisplayUserName(),
+        streak: getUsageStreak(),
+        goalMins: Math.round(goal / 60)
+      }));
       schedulePastorSync();
     } else if (forceSave || unsavedUsageSec >= 10) {
       unsavedUsageSec = 0;
@@ -4801,7 +4776,7 @@ import { renderQrToCanvas } from './js/qr.js?v=76';
           updatedAt: Date.now()
         };
         saveState();
-        showToast('Daily Service recorded.');
+        showToast(getActionToast('service'));
       },
       onClose: () => {
         renderAll();
