@@ -28,10 +28,12 @@
     confessions: [],
     checkins: {},
     mantraProgress: {}, // { 'YYYY-MM-DD': { [affId]: count } }
+    usageSeconds: {}, // { 'YYYY-MM-DD': activeSeconds }
     settings: {
       theme: 'cobalt', // 'cobalt' | 'blackout'
       fontSize: 'normal',
       rotation: 'cycle',
+      usageGoalMinutes: 5,
       bannerDismissed: false,
       autoBlank: true,
       publicReading: false,
@@ -66,6 +68,14 @@
   let pinBuffer = '';
   let pinFirstEntry = '';
   let sessionUnlocked = !state.settings.pinHash;
+
+  // Usage Calendar Runtime State
+  const _initNow = new Date();
+  let calendarViewYear = _initNow.getFullYear();
+  let calendarViewMonth = _initNow.getMonth();
+  let selectedCalendarKey = getTodayKey(_initNow);
+  let lastUsageTick = Date.now();
+  let unsavedUsageSec = 0;
 
   // --- Date Helpers ---
   function getTodayKey(date = new Date()) {
@@ -174,6 +184,7 @@
       confessions: Array.isArray(loaded?.confessions) ? loaded.confessions : [],
       checkins: loaded?.checkins && typeof loaded.checkins === 'object' ? loaded.checkins : {},
       mantraProgress: loaded?.mantraProgress && typeof loaded.mantraProgress === 'object' ? loaded.mantraProgress : {},
+      usageSeconds: loaded?.usageSeconds && typeof loaded.usageSeconds === 'object' ? loaded.usageSeconds : {},
       settings: {
         ...DEFAULT_STATE.settings,
         ...(loaded?.settings || {})
@@ -485,6 +496,9 @@
     renderConfessions();
     renderJournal();
     syncSettingsUI();
+    updateCalendarGoalDot();
+    const calModal = document.getElementById('calendar-modal');
+    if (calModal && !calModal.hidden) renderUsageCalendar();
   }
 
   function renderNavBadges() {
@@ -3109,6 +3123,7 @@
           confessions: Array.isArray(incoming.confessions) ? incoming.confessions : [],
           checkins: incoming.checkins && typeof incoming.checkins === 'object' ? incoming.checkins : {},
           mantraProgress: incoming.mantraProgress && typeof incoming.mantraProgress === 'object' ? incoming.mantraProgress : {},
+          usageSeconds: incoming.usageSeconds && typeof incoming.usageSeconds === 'object' ? incoming.usageSeconds : {},
           settings: {
             ...DEFAULT_STATE.settings,
             ...(incoming.settings || {})
@@ -3125,6 +3140,257 @@
       }
     };
     reader.readAsText(file);
+  }
+
+  // --- Usage Calendar & Active Time Tracking ---
+  function getDailyUsageGoalSeconds() {
+    const mins = Number(state.settings?.usageGoalMinutes);
+    return Math.max(1, Number.isFinite(mins) && mins > 0 ? mins : 5) * 60;
+  }
+
+  function formatUsageDuration(totalSeconds) {
+    const sec = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+    const hrs = Math.floor(sec / 3600);
+    const mins = Math.floor((sec % 3600) / 60);
+    const rem = sec % 60;
+    if (hrs > 0) {
+      return `${hrs}h ${String(mins).padStart(2, '0')}m`;
+    }
+    return `${mins}m ${String(rem).padStart(2, '0')}s`;
+  }
+
+  function getUsageSecondsForKey(key) {
+    return Math.max(0, Math.floor(Number(state.usageSeconds?.[key]) || 0));
+  }
+
+  function getUsageStreak() {
+    const goal = getDailyUsageGoalSeconds();
+    const today = new Date();
+    let streak = 0;
+    const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+
+    // If today hasn't hit the goal yet, check whether yesterday continues an active streak
+    if (getUsageSecondsForKey(getTodayKey(cursor)) < goal) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+
+    while (getUsageSecondsForKey(getTodayKey(cursor)) >= goal) {
+      streak++;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    return streak;
+  }
+
+  function updateCalendarGoalDot() {
+    const dot = document.getElementById('calendar-goal-dot');
+    if (!dot) return;
+    const reached = getUsageSecondsForKey(getTodayKey()) >= getDailyUsageGoalSeconds();
+    dot.hidden = !reached;
+  }
+
+  function updateCalendarTodayBanner() {
+    const todayKey = getTodayKey();
+    const goal = getDailyUsageGoalSeconds();
+    const goalMins = Math.round(goal / 60);
+    const todaySec = getUsageSecondsForKey(todayKey);
+    const pct = Math.min(100, Math.round((todaySec / goal) * 100));
+    const reached = todaySec >= goal;
+
+    const card = document.getElementById('calendar-today-card');
+    const timeEl = document.getElementById('calendar-today-time');
+    const fillEl = document.getElementById('calendar-progress-fill');
+    const msgEl = document.getElementById('calendar-encourage');
+    if (!card || !timeEl || !fillEl || !msgEl) return;
+
+    card.classList.toggle('is-goal', reached);
+    timeEl.textContent = reached
+      ? `${formatUsageDuration(todaySec)} · Goal met`
+      : `${formatUsageDuration(todaySec)} / ${goalMins}m`;
+    fillEl.style.width = `${pct}%`;
+
+    const streak = getUsageStreak();
+    if (reached) {
+      msgEl.textContent = streak >= 3
+        ? `${streak} days strong. Your devotion is taking root.`
+        : 'Daily goal met. Keep the rhythm unbroken.';
+    } else {
+      const remaining = goal - todaySec;
+      msgEl.textContent = todaySec === 0
+        ? `Spend ${goalMins} minutes in Devote to light up today.`
+        : `${formatUsageDuration(remaining)} more today to light up this box.`;
+    }
+  }
+
+  function renderSelectedDayDetail() {
+    const detailEl = document.getElementById('calendar-day-detail');
+    if (!detailEl || !selectedCalendarKey) return;
+    const goal = getDailyUsageGoalSeconds();
+    const goalMins = Math.round(goal / 60);
+    const sec = getUsageSecondsForKey(selectedCalendarKey);
+    const label = formatKeyDate(selectedCalendarKey);
+
+    if (sec >= goal) {
+      detailEl.textContent = `${label} · ${formatUsageDuration(sec)} · ${goalMins}m goal met`;
+    } else if (sec > 0) {
+      detailEl.textContent = `${label} · ${formatUsageDuration(sec)} (${formatUsageDuration(goal - sec)} to ${goalMins}m)`;
+    } else {
+      detailEl.textContent = `${label} · No time logged`;
+    }
+  }
+
+  function renderUsageCalendar() {
+    const grid = document.getElementById('calendar-grid');
+    if (!grid) return;
+
+    const now = new Date();
+    const todayKey = getTodayKey(now);
+    const goal = getDailyUsageGoalSeconds();
+    const isCurrentMonth =
+      calendarViewYear === now.getFullYear() && calendarViewMonth === now.getMonth();
+
+    // Update header & nav
+    const monthDate = new Date(calendarViewYear, calendarViewMonth, 1);
+    document.getElementById('calendar-month-title').textContent =
+      monthDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    document.getElementById('btn-cal-next').disabled = isCurrentMonth;
+    document.getElementById('btn-cal-today').hidden = isCurrentMonth;
+
+    // Update Today's live card
+    updateCalendarTodayBanner();
+
+    // Build month grid
+    const daysInMonth = new Date(calendarViewYear, calendarViewMonth + 1, 0).getDate();
+    const firstWeekday = monthDate.getDay();
+    let daysMetInMonth = 0;
+
+    grid.innerHTML = '';
+    for (let i = 0; i < firstWeekday; i++) {
+      const spacer = document.createElement('span');
+      spacer.className = 'calendar-day-spacer';
+      spacer.setAttribute('aria-hidden', 'true');
+      grid.appendChild(spacer);
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const y = calendarViewYear;
+      const m = String(calendarViewMonth + 1).padStart(2, '0');
+      const d = String(day).padStart(2, '0');
+      const key = `${y}-${m}-${d}`;
+      const sec = getUsageSecondsForKey(key);
+      const isFuture = key > todayKey;
+      const isToday = key === todayKey;
+      const isGoal = !isFuture && sec >= goal;
+      const isPartial = !isFuture && sec > 0 && sec < goal;
+
+      if (isGoal) daysMetInMonth++;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'calendar-day';
+      btn.dataset.key = key;
+      btn.textContent = String(day);
+      if (isFuture) {
+        btn.classList.add('is-future');
+        btn.disabled = true;
+      }
+      if (isPartial) btn.classList.add('is-partial');
+      if (isGoal) btn.classList.add('is-goal');
+      if (isToday) btn.classList.add('is-today');
+      if (key === selectedCalendarKey) btn.classList.add('is-selected');
+
+      btn.setAttribute(
+        'aria-label',
+        `${formatKeyDate(key)}: ${sec > 0 ? formatUsageDuration(sec) : 'no time logged'}`
+      );
+      if (!isFuture) {
+        btn.addEventListener('click', () => {
+          selectedCalendarKey = key;
+          grid.querySelectorAll('.calendar-day.is-selected').forEach((el) => el.classList.remove('is-selected'));
+          btn.classList.add('is-selected');
+          renderSelectedDayDetail();
+        });
+      }
+      grid.appendChild(btn);
+    }
+
+    // Update monthly & streak stats
+    document.getElementById('calendar-month-count').textContent = `${daysMetInMonth} / ${daysInMonth}`;
+    const streak = getUsageStreak();
+    document.getElementById('calendar-streak-count').textContent =
+      streak === 1 ? '1 day' : `${streak} days`;
+
+    renderSelectedDayDetail();
+  }
+
+  function openUsageCalendar() {
+    const now = new Date();
+    calendarViewYear = now.getFullYear();
+    calendarViewMonth = now.getMonth();
+    selectedCalendarKey = getTodayKey(now);
+    renderUsageCalendar();
+    document.getElementById('calendar-modal').hidden = false;
+  }
+
+  function tickActiveUsage(forceSave = false) {
+    const now = Date.now();
+    const isVisible = document.visibilityState === 'visible';
+    const pinOverlay = document.getElementById('pin-overlay');
+    const isUnlocked = sessionUnlocked && (!pinOverlay || pinOverlay.hidden);
+
+    if (!isVisible || !isUnlocked) {
+      lastUsageTick = now;
+      if (forceSave && unsavedUsageSec > 0) {
+        unsavedUsageSec = 0;
+        saveState();
+      }
+      return;
+    }
+
+    const rawDelta = Math.floor((now - lastUsageTick) / 1000);
+    if (rawDelta <= 0) {
+      if (forceSave && unsavedUsageSec > 0) {
+        unsavedUsageSec = 0;
+        saveState();
+      }
+      return;
+    }
+
+    // Clamp delta to avoid counting laptop/phone sleep intervals
+    const delta = Math.min(rawDelta, 10);
+    lastUsageTick = now;
+
+    if (!state.usageSeconds || typeof state.usageSeconds !== 'object') {
+      state.usageSeconds = {};
+    }
+
+    const todayKey = getTodayKey();
+    const goal = getDailyUsageGoalSeconds();
+    const prev = getUsageSecondsForKey(todayKey);
+    const next = prev + delta;
+    state.usageSeconds[todayKey] = next;
+    unsavedUsageSec += delta;
+
+    const crossedGoal = prev < goal && next >= goal;
+    if (crossedGoal) {
+      unsavedUsageSec = 0;
+      saveState();
+      updateCalendarGoalDot();
+      showToast(`${Math.round(goal / 60)} minutes of devotion reached today.`);
+    } else if (forceSave || unsavedUsageSec >= 10) {
+      unsavedUsageSec = 0;
+      saveState();
+    }
+
+    // Live-refresh the modal if open
+    const calModal = document.getElementById('calendar-modal');
+    if (calModal && !calModal.hidden) {
+      if (crossedGoal || (prev === 0 && next > 0)) {
+        renderUsageCalendar();
+      } else {
+        updateCalendarTodayBanner();
+        if (selectedCalendarKey === todayKey) renderSelectedDayDetail();
+      }
+    }
   }
 
   // --- Utilities ---
@@ -3196,13 +3462,24 @@
       curtain.hidden = true;
     };
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) showCurtain();
-      else hideCurtain();
+      if (document.hidden) {
+        tickActiveUsage(true);
+        showCurtain();
+      } else {
+        lastUsageTick = Date.now();
+        hideCurtain();
+      }
     });
     window.addEventListener('blur', showCurtain);
     window.addEventListener('focus', hideCurtain);
-    window.addEventListener('pagehide', showCurtain);
-    window.addEventListener('pageshow', hideCurtain);
+    window.addEventListener('pagehide', () => {
+      tickActiveUsage(true);
+      showCurtain();
+    });
+    window.addEventListener('pageshow', () => {
+      lastUsageTick = Date.now();
+      hideCurtain();
+    });
 
     document.getElementById('btn-theme-toggle').addEventListener('click', () => {
       const idx = THEMES.indexOf(normalizeTheme(state.settings.theme));
@@ -3361,6 +3638,42 @@
     document.getElementById('btn-delete-confession').addEventListener('click', deleteCurrentConfession);
     document.getElementById('confession-modal').addEventListener('click', (e) => { if (e.target.id === 'confession-modal') e.target.hidden = true; });
 
+    // Usage Calendar modal
+    const calendarModal = document.getElementById('calendar-modal');
+    document.getElementById('btn-usage-calendar').addEventListener('click', openUsageCalendar);
+    document.getElementById('btn-close-calendar').addEventListener('click', () => { calendarModal.hidden = true; });
+    calendarModal.addEventListener('click', (e) => { if (e.target.id === 'calendar-modal') calendarModal.hidden = true; });
+    document.getElementById('btn-cal-prev').addEventListener('click', () => {
+      calendarViewMonth--;
+      if (calendarViewMonth < 0) {
+        calendarViewMonth = 11;
+        calendarViewYear--;
+      }
+      const m = String(calendarViewMonth + 1).padStart(2, '0');
+      selectedCalendarKey = `${calendarViewYear}-${m}-01`;
+      renderUsageCalendar();
+    });
+    document.getElementById('btn-cal-next').addEventListener('click', () => {
+      const now = new Date();
+      if (calendarViewYear === now.getFullYear() && calendarViewMonth === now.getMonth()) return;
+      calendarViewMonth++;
+      if (calendarViewMonth > 11) {
+        calendarViewMonth = 0;
+        calendarViewYear++;
+      }
+      const isNowMonth = calendarViewYear === now.getFullYear() && calendarViewMonth === now.getMonth();
+      const m = String(calendarViewMonth + 1).padStart(2, '0');
+      selectedCalendarKey = isNowMonth ? getTodayKey(now) : `${calendarViewYear}-${m}-01`;
+      renderUsageCalendar();
+    });
+    document.getElementById('btn-cal-today').addEventListener('click', () => {
+      const now = new Date();
+      calendarViewYear = now.getFullYear();
+      calendarViewMonth = now.getMonth();
+      selectedCalendarKey = getTodayKey(now);
+      renderUsageCalendar();
+    });
+
     // Settings modal
     const settingsModal = document.getElementById('settings-modal');
     document.getElementById('btn-settings').addEventListener('click', () => {
@@ -3489,6 +3802,8 @@
           closeConfessionReviewModal();
         } else if (!document.getElementById('penance-received-modal').hidden) {
           closePenanceReceivedModal();
+        } else if (!document.getElementById('calendar-modal').hidden) {
+          document.getElementById('calendar-modal').hidden = true;
         } else if (!settingsModal.hidden) {
           settingsModal.hidden = true;
         }
@@ -3506,6 +3821,8 @@
   bindEvents();
   renderAll();
   maybeFireLocalNotification();
+  lastUsageTick = Date.now();
+  setInterval(() => tickActiveUsage(false), 1000);
 
   if (state.settings.pinHash && !sessionUnlocked) {
     openPinOverlay('unlock');

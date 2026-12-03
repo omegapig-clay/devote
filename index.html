@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=38" />
+  <link rel="stylesheet" href="./styles.css?v=39" />
 </head>
 <body>
   <div class="app-shell">
@@ -36,6 +36,10 @@
       </nav>
 
       <div class="top-actions">
+        <button class="icon-btn icon-btn-calendar" id="btn-usage-calendar" type="button" title="Devotion Calendar" aria-label="Devotion Calendar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span class="calendar-goal-dot" id="calendar-goal-dot" hidden aria-hidden="true"></span>
+        </button>
         <button class="icon-btn" id="btn-public-toggle" type="button" title="Toggle Public Reading Mode" aria-label="Toggle Public Reading Mode" aria-pressed="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
         </button>
@@ -595,7 +599,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=27" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">Devote v2.38</div>
+              <div class="setting-label">Devote v2.39</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -732,13 +736,80 @@
     </div>
   </div>
 
+  <!-- USAGE CALENDAR MODAL -->
+  <div class="modal-backdrop" id="calendar-modal" hidden aria-modal="true" role="dialog" aria-labelledby="calendar-modal-heading">
+    <div class="modal-card calendar-modal-card">
+      <div class="modal-header">
+        <h2 id="calendar-modal-heading">Devotion Calendar</h2>
+        <button class="icon-btn icon-btn-sm" id="btn-close-calendar" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <div class="calendar-modal-body">
+        <!-- Today's Active Time Progress -->
+        <div class="calendar-today-card" id="calendar-today-card">
+          <div class="calendar-today-top">
+            <span class="calendar-today-label">Today's Time</span>
+            <span class="calendar-today-time" id="calendar-today-time">0m 00s / 5m</span>
+          </div>
+          <div class="calendar-progress-track" aria-hidden="true">
+            <div class="calendar-progress-fill" id="calendar-progress-fill" style="width: 0%"></div>
+          </div>
+          <p class="calendar-encourage" id="calendar-encourage">Spend 5 minutes in Devote to light up today.</p>
+        </div>
+
+        <!-- Monthly Stats -->
+        <div class="calendar-stats-row">
+          <div class="calendar-stat-pill">
+            <span class="calendar-stat-value" id="calendar-month-count">0 / 31</span>
+            <span class="calendar-stat-label">Days met this month</span>
+          </div>
+          <div class="calendar-stat-pill">
+            <span class="calendar-stat-value" id="calendar-streak-count">0 days</span>
+            <span class="calendar-stat-label">5m+ usage streak</span>
+          </div>
+        </div>
+
+        <!-- Month Navigation -->
+        <div class="calendar-month-nav">
+          <button class="icon-btn icon-btn-sm" id="btn-cal-prev" type="button" aria-label="Previous month">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <div class="calendar-month-title-wrap">
+            <span class="calendar-month-title" id="calendar-month-title">December 2026</span>
+            <button class="text-btn calendar-today-jump" id="btn-cal-today" type="button" hidden>Today</button>
+          </div>
+          <button class="icon-btn icon-btn-sm" id="btn-cal-next" type="button" aria-label="Next month">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </div>
+
+        <!-- Weekday Headers -->
+        <div class="calendar-weekdays" aria-hidden="true">
+          <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+        </div>
+
+        <!-- Month Day Grid -->
+        <div class="calendar-grid" id="calendar-grid" role="grid" aria-label="Monthly usage calendar"></div>
+
+        <!-- Selected Day Detail & Legend -->
+        <div class="calendar-footer">
+          <p class="calendar-day-detail" id="calendar-day-detail"></p>
+          <div class="calendar-legend" aria-hidden="true">
+            <span class="calendar-legend-item"><span class="calendar-swatch is-partial"></span>&lt; 5m</span>
+            <span class="calendar-legend-item"><span class="calendar-swatch is-goal"></span>5m+</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- AUTO-BLANK PRIVACY CURTAIN (shown when app/tab loses focus) -->
   <div class="privacy-curtain" id="privacy-curtain" hidden aria-hidden="true"></div>
 
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=38"></script>
-  <script src="./app.js?v=38"></script>
+  <script src="./base-content.js?v=39"></script>
+  <script src="./app.js?v=39"></script>
 </body>
 </html>
