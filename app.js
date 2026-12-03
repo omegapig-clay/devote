@@ -10,21 +10,21 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=82';
+} from './js/crypto.js?v=83';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=82';
-import { createRitualController } from './js/ritual.js?v=82';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=82';
-import { renderQrToCanvas } from './js/qr.js?v=82';
+} from './js/reminders.js?v=83';
+import { createRitualController } from './js/ritual.js?v=83';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=83';
+import { renderQrToCanvas } from './js/qr.js?v=83';
 import {
   getDailyGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=82';
+} from './js/voice.js?v=83';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -3862,6 +3862,7 @@ import {
     }
 
     const collected = [];
+    let profileUpdated = false;
     await Promise.all(links.map(async (link) => {
       try {
         const res = await fetch(`${SHARE_API_URL}/channel/${link.channelId}/inbox`, {
@@ -3873,7 +3874,20 @@ import {
         for (const item of items) {
           try {
             const data = await decryptFromShare(item.ct, item.iv, link.key);
+            if (data && data.kind === 'pastor_profile' && typeof data.pastorName === 'string' && data.pastorName.trim()) {
+              link.pastorAlias = data.pastorName.trim().slice(0, 40);
+              profileUpdated = true;
+              fetch(`${SHARE_API_URL}/channel/${link.channelId}/inbox/${item.id}`, {
+                method: 'DELETE',
+                headers: { 'X-Channel-Token': link.ownerToken }
+              }).catch(() => {});
+              continue;
+            }
             if (data && data.kind) {
+              if (data.assignedBy && link.pastorAlias === 'Pending Pastor') {
+                link.pastorAlias = String(data.assignedBy).trim().slice(0, 40);
+                profileUpdated = true;
+              }
               collected.push({
                 channelId: link.channelId,
                 ownerToken: link.ownerToken,
@@ -3887,6 +3901,11 @@ import {
         }
       } catch {}
     }));
+
+    if (profileUpdated) {
+      saveState();
+      renderPastorLinks();
+    }
 
     pastorInboxItems = collected.sort((a, b) => b.createdAt - a.createdAt);
     updatePastorInboxBadge();
@@ -3971,7 +3990,7 @@ import {
     showToast('Assignment declined.');
   }
 
-  async function createPastorInvite(myAlias, pastorAlias) {
+  async function createPastorInvite(myAlias) {
     const submitBtn = document.getElementById('btn-submit-create-invite');
     submitBtn.disabled = true;
     submitBtn.textContent = 'Creating...';
@@ -3986,7 +4005,7 @@ import {
         key,
         ownerToken,
         myAlias: myAlias.slice(0, 40),
-        pastorAlias: pastorAlias.slice(0, 40),
+        pastorAlias: 'Pending Pastor',
         shareReflections: true,
         linkedAt: Date.now(),
         lastSyncedAt: null
@@ -4043,7 +4062,7 @@ import {
     document.getElementById('invite-acolyte-desc').textContent =
       `${pendingPastorInvite.acolyteAlias} invited you to oversee their devotion in your Flock.`;
     document.getElementById('input-accept-acolyte-alias').value = pendingPastorInvite.acolyteAlias || 'Acolyte';
-    const existingPastorName = state.flockLinks?.[0]?.myPastorName || '';
+    const existingPastorName = state.settings?.userName?.trim() || state.flockLinks?.[0]?.myPastorName || '';
     document.getElementById('input-accept-my-pastor-name').value = existingPastorName;
     document.getElementById('pastor-invite-modal').hidden = false;
   }
@@ -4087,6 +4106,24 @@ import {
       };
       if (existingIdx !== -1) state.flockLinks[existingIdx] = record;
       else state.flockLinks.push(record);
+
+      // Send Pastor's chosen name back encrypted so it populates automatically on the Acolyte's app
+      try {
+        const profileEnc = await encryptWithKey(
+          { kind: 'pastor_profile', pastorName: record.myPastorName, sentAt: Date.now() },
+          record.key
+        );
+        if (profileEnc) {
+          await fetch(`${SHARE_API_URL}/channel/${record.channelId}/inbox`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Channel-Token': record.pastorToken
+            },
+            body: JSON.stringify(profileEnc)
+          });
+        }
+      } catch {}
 
       saveState();
       closePastorInviteModal();
@@ -4944,8 +4981,7 @@ import {
       if (!box.hidden) {
         const lastAlias = state.settings.userName?.trim() || state.pastorLinks?.[0]?.myAlias || '';
         document.getElementById('input-my-alias').value = lastAlias;
-        document.getElementById('input-pastor-alias').value = '';
-        document.getElementById(lastAlias ? 'input-pastor-alias' : 'input-my-alias').focus();
+        document.getElementById('input-my-alias').focus();
       }
     });
     document.getElementById('btn-cancel-create-invite').addEventListener('click', () => {
@@ -4954,9 +4990,8 @@ import {
     document.getElementById('pastor-invite-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const myAlias = document.getElementById('input-my-alias').value.trim();
-      const pastorAlias = document.getElementById('input-pastor-alias').value.trim();
-      if (!myAlias || !pastorAlias) return;
-      createPastorInvite(myAlias, pastorAlias);
+      if (!myAlias) return;
+      createPastorInvite(myAlias);
     });
     document.getElementById('btn-share-invite-url').addEventListener('click', async () => {
       const url = document.getElementById('output-pastor-invite-url').value;

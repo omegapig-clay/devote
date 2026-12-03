@@ -1,6 +1,6 @@
 // Guided Daily Service (5-step flexible paced devotion flow) for Devote
 
-import { getExaminationPrompts, getStillnessLine, getSealCompleteLine } from './voice.js?v=82';
+import { getExaminationPrompts, getStillnessLine, getSealCompleteLine } from './voice.js?v=83';
 
 export function createRitualController(ctx) {
   let step = 0; // 0: Stillness, 1: Prayer, 2: Verse, 3: Examination, 4: Seal
