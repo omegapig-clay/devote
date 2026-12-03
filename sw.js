@@ -1,10 +1,10 @@
-const CACHE_NAME = 'devote-pwa-v43';
+const CACHE_NAME = 'devote-pwa-v44';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=43',
-  './base-content.js?v=43',
-  './app.js?v=43',
+  './styles.css?v=44',
+  './base-content.js?v=44',
+  './app.js?v=44',
   './manifest.webmanifest?v=37',
   './icon.svg?v=28',
   './icon-512.png?v=28',

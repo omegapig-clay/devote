@@ -4300,7 +4300,6 @@
         if (Array.isArray(s.weekUsage) && s.weekUsage.length > 0) {
           weekStripHtml = `
             <div class="flock-week-strip" aria-label="Last 7 days usage">
-              <span class="flock-week-label">7d</span>
               ${s.weekUsage.map((d) => {
                 const cls = d.state === 'goal' ? 'is-goal' : (d.state === 'partial' ? 'is-partial' : '');
                 const tip = d.state === 'goal' ? '5m+ goal met' : (d.state === 'partial' ? 'Under 5m' : 'No time logged');
