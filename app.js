@@ -29,6 +29,8 @@
     checkins: {},
     mantraProgress: {}, // { 'YYYY-MM-DD': { [affId]: count } }
     usageSeconds: {}, // { 'YYYY-MM-DD': activeSeconds }
+    pastorLinks: [], // Acolyte -> Pastors [{ channelId, key, ownerToken, myAlias, pastorAlias, shareReflections, linkedAt, lastSyncedAt }]
+    flockLinks: [], // Pastor -> Acolytes [{ channelId, key, pastorToken, acolyteAlias, myPastorName, linkedAt }] (credentials only)
     settings: {
       theme: 'cobalt', // 'cobalt' | 'blackout'
       fontSize: 'normal',
@@ -62,6 +64,14 @@
   let pendingSharedPrayer = null;
   let pendingSharedConfession = null;
   let pendingSharedPenance = null;
+  let pendingPastorInvite = null;
+
+  // Pastor Link & RAM-Only Flock Runtime State (never persisted to localStorage)
+  let activePastorTab = 'pastors'; // 'pastors' | 'flock'
+  const flockStatusCache = new Map(); // channelId -> { status, updatedAt, error, loading }
+  const expandedFlockIds = new Set();
+  let pastorInboxItems = []; // [{ channelId, pastorAlias, itemId, data, createdAt }]
+  let pastorSyncTimer = null;
 
   // PIN Overlay Runtime State
   let pinMode = null; // 'unlock' | 'set-first' | 'set-confirm'
@@ -185,6 +195,8 @@
       checkins: loaded?.checkins && typeof loaded.checkins === 'object' ? loaded.checkins : {},
       mantraProgress: loaded?.mantraProgress && typeof loaded.mantraProgress === 'object' ? loaded.mantraProgress : {},
       usageSeconds: loaded?.usageSeconds && typeof loaded.usageSeconds === 'object' ? loaded.usageSeconds : {},
+      pastorLinks: Array.isArray(loaded?.pastorLinks) ? loaded.pastorLinks : [],
+      flockLinks: Array.isArray(loaded?.flockLinks) ? loaded.flockLinks : [],
       settings: {
         ...DEFAULT_STATE.settings,
         ...(loaded?.settings || {})
@@ -1719,11 +1731,19 @@
       checked: nextChecked,
       prayerId: prayer?.id || prev.prayerId || null,
       prayerTitle: prayer?.title || prev.prayerTitle || '',
+      prayersRead: (() => {
+        const list = Array.isArray(prev.prayersRead) ? [...prev.prayersRead] : [];
+        if (nextChecked && prayer?.title && !list.includes(prayer.title)) {
+          list.push(prayer.title);
+        }
+        return list;
+      })(),
       updatedAt: Date.now()
     };
 
     saveState();
     renderToday();
+    schedulePastorSync();
   }
 
   function handleReflectionInput(value) {
@@ -1744,6 +1764,7 @@
       };
       saveState();
       statusEl.textContent = 'Saved locally';
+      schedulePastorSync();
     }, 350);
   }
 
@@ -1768,6 +1789,7 @@
     state.mantraProgress[todayKey][mantra.id] = next;
     saveState();
     renderTodayMantra();
+    schedulePastorSync();
 
     if (next === (Number(mantra.targetReps) || 5)) {
       showToast('Verse repetitions complete.');
@@ -1956,6 +1978,26 @@
     const cryptoKey = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['decrypt']);
     const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, cryptoKey, ct);
     return JSON.parse(new TextDecoder().decode(plainBuf));
+  }
+
+  function generateChannelKeyB64() {
+    const rawKey = new Uint8Array(16);
+    crypto.getRandomValues(rawKey);
+    return bytesToBase64Url(rawKey);
+  }
+
+  async function encryptWithKey(payload, keyB64) {
+    if (!window.crypto || !window.crypto.subtle) return null;
+    const rawKey = base64UrlToBytes(keyB64);
+    const iv = new Uint8Array(12);
+    crypto.getRandomValues(iv);
+    const cryptoKey = await crypto.subtle.importKey('raw', rawKey, { name: 'AES-GCM' }, false, ['encrypt']);
+    const plaintext = new TextEncoder().encode(JSON.stringify(payload));
+    const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, cryptoKey, plaintext);
+    return {
+      ct: bytesToBase64Url(new Uint8Array(cipherBuf)),
+      iv: bytesToBase64Url(iv)
+    };
   }
 
   async function createEncryptedShareHash(payload) {
@@ -2501,7 +2543,23 @@
     const hash = window.location.hash || '';
     if (!hash) return;
     try {
-      if (hash.startsWith('#e=')) {
+      if (hash.startsWith('#pl=')) {
+        const parts = hash.slice('#pl='.length).split('.');
+        const channelId = (parts[0] || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+        const inviteCode = (parts[1] || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+        const keyB64 = parts[2] || '';
+        let acolyteAlias = 'Acolyte';
+        if (parts[3]) {
+          try {
+            acolyteAlias = new TextDecoder().decode(base64UrlToBytes(parts[3])).slice(0, 40) || 'Acolyte';
+          } catch {}
+        }
+        if (channelId && inviteCode && keyB64) {
+          pendingPastorInvite = { channelId, inviteCode, key: keyB64, acolyteAlias };
+          if (sessionUnlocked) openPastorInviteModal();
+          return;
+        }
+      } else if (hash.startsWith('#e=')) {
         const [rawId, keyB64] = hash.slice('#e='.length).split('.');
         const id = (rawId || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
         if (id && keyB64) {
@@ -2933,6 +2991,27 @@
     document.getElementById('input-confession-assigned').value = conf ? (conf.assignedBy || '') : '';
     document.getElementById('confession-modal-title').textContent = conf ? 'Edit Confession' : 'New Confession';
     document.getElementById('btn-delete-confession').hidden = !conf;
+
+    // Render per-Pastor sharing checkboxes when ≥ 1 Pastor is linked
+    const pastorsField = document.getElementById('confession-pastors-field');
+    const pastorsList = document.getElementById('confession-pastors-list');
+    if (pastorsField && pastorsList) {
+      const links = state.pastorLinks || [];
+      if (links.length > 0) {
+        const selected = new Set(Array.isArray(conf?.sharedPastorIds) ? conf.sharedPastorIds : []);
+        pastorsList.innerHTML = links.map((l) => `
+          <label class="pastor-share-chip">
+            <input type="checkbox" value="${escapeHtml(l.channelId)}" ${selected.has(l.channelId) ? 'checked' : ''} />
+            <span>${escapeHtml(l.pastorAlias)}</span>
+          </label>
+        `).join('');
+        pastorsField.hidden = false;
+      } else {
+        pastorsList.innerHTML = '';
+        pastorsField.hidden = true;
+      }
+    }
+
     document.getElementById('confession-modal').hidden = false;
     document.getElementById('input-confession-body').focus();
   }
@@ -2945,6 +3024,9 @@
     const body = document.getElementById('input-confession-body').value.trim();
     const penance = document.getElementById('input-confession-penance').value.trim();
     const assignedBy = document.getElementById('input-confession-assigned').value.trim();
+    const sharedPastorIds = Array.from(
+      document.querySelectorAll('#confession-pastors-list input[type="checkbox"]:checked')
+    ).map((el) => el.value);
     if (!body) return;
 
     if (id) {
@@ -2957,6 +3039,7 @@
           body,
           penance,
           assignedBy,
+          sharedPastorIds,
           updatedAt: Date.now()
         };
       }
@@ -2968,6 +3051,7 @@
         body,
         penance,
         assignedBy,
+        sharedPastorIds,
         penanceDone: status === 'resolved',
         createdAt: Date.now(),
         updatedAt: Date.now()
@@ -2977,6 +3061,7 @@
     saveState();
     document.getElementById('confession-modal').hidden = true;
     renderAll();
+    schedulePastorSync();
   }
 
   function deleteCurrentConfession() {
@@ -3069,6 +3154,7 @@
         if (pendingSharedPrayer) openSharedPreviewModal();
         else if (pendingSharedConfession) openConfessionReviewModal();
         else if (pendingSharedPenance) openPenanceReceivedModal();
+        else if (pendingPastorInvite) openPastorInviteModal();
       } else {
         shakePinDots('Incorrect PIN. Try again.');
       }
@@ -3124,6 +3210,8 @@
           checkins: incoming.checkins && typeof incoming.checkins === 'object' ? incoming.checkins : {},
           mantraProgress: incoming.mantraProgress && typeof incoming.mantraProgress === 'object' ? incoming.mantraProgress : {},
           usageSeconds: incoming.usageSeconds && typeof incoming.usageSeconds === 'object' ? incoming.usageSeconds : {},
+          pastorLinks: Array.isArray(incoming.pastorLinks) ? incoming.pastorLinks : [],
+          flockLinks: Array.isArray(incoming.flockLinks) ? incoming.flockLinks : [],
           settings: {
             ...DEFAULT_STATE.settings,
             ...(incoming.settings || {})
@@ -3376,6 +3464,7 @@
       saveState();
       updateCalendarGoalDot();
       showToast(`${Math.round(goal / 60)} minutes of devotion reached today.`);
+      schedulePastorSync();
     } else if (forceSave || unsavedUsageSec >= 10) {
       unsavedUsageSec = 0;
       saveState();
@@ -3391,6 +3480,828 @@
         if (selectedCalendarKey === todayKey) renderSelectedDayDetail();
       }
     }
+  }
+
+  // --- Pastor Link & Flock (Zero-Knowledge E2E Channels) ---
+  function formatRelativeTime(ts) {
+    if (!ts) return 'Never';
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return 'just now';
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) return `${mins}m ago`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `${hrs}h ago`;
+    return `${Math.floor(hrs / 24)}d ago`;
+  }
+
+  function getMonthUsageMetCount(date = new Date()) {
+    const y = date.getFullYear();
+    const m = date.getMonth();
+    const goal = getDailyUsageGoalSeconds();
+    const daysInMonth = new Date(y, m + 1, 0).getDate();
+    let count = 0;
+    for (let d = 1; d <= daysInMonth; d++) {
+      const key = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      if (getUsageSecondsForKey(key) >= goal) count++;
+    }
+    return { count, daysInMonth };
+  }
+
+  function buildStatusPayloadForPastor(link) {
+    const todayKey = getTodayKey();
+    const checkin = state.checkins[todayKey] || {};
+    const prayersRead = Array.isArray(checkin.prayersRead) && checkin.prayersRead.length > 0
+      ? checkin.prayersRead
+      : (checkin.checked && checkin.prayerTitle ? [checkin.prayerTitle] : []);
+
+    const todayMantra = getDisplayedTodayMantra();
+    const mantraMap = state.mantraProgress[todayKey] || {};
+    const verseReps = todayMantra ? Number(mantraMap[todayMantra.id] || 0) : 0;
+    const verseTarget = todayMantra ? (Number(todayMantra.targetReps) || 5) : 5;
+
+    const todaySec = getUsageSecondsForKey(todayKey);
+    const goalSec = getDailyUsageGoalSeconds();
+    const { count: daysMetMonth, daysInMonth } = getMonthUsageMetCount();
+
+    const sharedConfessions = (state.confessions || [])
+      .filter((c) => Array.isArray(c.sharedPastorIds) && c.sharedPastorIds.includes(link.channelId))
+      .slice(-8)
+      .map((c) => ({
+        id: c.id,
+        category: c.category || 'Confession',
+        status: c.status || 'carried',
+        body: String(c.body || '').slice(0, 600),
+        penance: String(c.penance || '').slice(0, 200),
+        penanceDone: Boolean(c.penanceDone),
+        createdAt: c.createdAt || Date.now()
+      }));
+
+    return {
+      v: 1,
+      dateKey: todayKey,
+      acolyteAlias: link.myAlias || 'Acolyte',
+      prayedToday: Boolean(checkin.checked),
+      prayersRead,
+      verseReps,
+      verseTarget,
+      usageTodaySec: todaySec,
+      usageGoalSec: goalSec,
+      usageStreak: getUsageStreak(),
+      daysMetMonth,
+      daysInMonth,
+      reflection: link.shareReflections !== false ? String(checkin.note || '').slice(0, 800) : null,
+      confessions: sharedConfessions,
+      syncedAt: Date.now()
+    };
+  }
+
+  async function syncPastorChannel(link) {
+    try {
+      const payload = buildStatusPayloadForPastor(link);
+      const enc = await encryptWithKey(payload, link.key);
+      if (!enc) return false;
+      const res = await fetch(`${SHARE_API_URL}/channel/${link.channelId}/status`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Channel-Token': link.ownerToken
+        },
+        body: JSON.stringify(enc)
+      });
+      if (res.ok) {
+        link.lastSyncedAt = Date.now();
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  async function syncAllPastorChannels(showFeedback = false) {
+    const links = state.pastorLinks || [];
+    if (links.length === 0) return;
+    const results = await Promise.all(links.map((l) => syncPastorChannel(l)));
+    saveState();
+    const modal = document.getElementById('pastor-modal');
+    if (modal && !modal.hidden && activePastorTab === 'pastors') {
+      renderPastorLinks();
+    }
+    if (showFeedback) {
+      const okCount = results.filter(Boolean).length;
+      showToast(okCount > 0 ? `Synced with ${okCount} Pastor${okCount === 1 ? '' : 's'}.` : 'Could not reach sync server.');
+    }
+  }
+
+  function schedulePastorSync() {
+    if (!state.pastorLinks || state.pastorLinks.length === 0) return;
+    clearTimeout(pastorSyncTimer);
+    pastorSyncTimer = setTimeout(() => {
+      syncAllPastorChannels(false);
+    }, 1200);
+  }
+
+  function updatePastorInboxBadge() {
+    const count = pastorInboxItems.length;
+    const dot = document.getElementById('pastor-inbox-dot');
+    const badge = document.getElementById('pastor-inbox-count');
+    if (dot) dot.hidden = count === 0;
+    if (badge) {
+      badge.hidden = count === 0;
+      badge.textContent = String(count);
+    }
+  }
+
+  async function pollPastorInboxes() {
+    const links = state.pastorLinks || [];
+    if (links.length === 0) {
+      pastorInboxItems = [];
+      updatePastorInboxBadge();
+      return;
+    }
+
+    const collected = [];
+    await Promise.all(links.map(async (link) => {
+      try {
+        const res = await fetch(`${SHARE_API_URL}/channel/${link.channelId}/inbox`, {
+          headers: { 'X-Channel-Token': link.ownerToken }
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        const items = Array.isArray(json.items) ? json.items : [];
+        for (const item of items) {
+          try {
+            const data = await decryptFromShare(item.ct, item.iv, link.key);
+            if (data && data.kind) {
+              collected.push({
+                channelId: link.channelId,
+                ownerToken: link.ownerToken,
+                pastorAlias: data.assignedBy || link.pastorAlias || 'Pastor',
+                itemId: item.id,
+                data,
+                createdAt: item.createdAt || Date.now()
+              });
+            }
+          } catch {}
+        }
+      } catch {}
+    }));
+
+    pastorInboxItems = collected.sort((a, b) => b.createdAt - a.createdAt);
+    updatePastorInboxBadge();
+    const modal = document.getElementById('pastor-modal');
+    if (modal && !modal.hidden && activePastorTab === 'pastors') {
+      renderPastorInbox();
+    }
+  }
+
+  async function deleteInboxItemRemote(entry) {
+    try {
+      await fetch(`${SHARE_API_URL}/channel/${entry.channelId}/inbox/${entry.itemId}`, {
+        method: 'DELETE',
+        headers: { 'X-Channel-Token': entry.ownerToken }
+      });
+    } catch {}
+    pastorInboxItems = pastorInboxItems.filter((i) => !(i.channelId === entry.channelId && i.itemId === entry.itemId));
+    updatePastorInboxBadge();
+    renderPastorInbox();
+  }
+
+  async function acceptPastorInboxItem(entry) {
+    const d = entry.data;
+    const assignedBy = d.assignedBy || entry.pastorAlias || '';
+    if (d.kind === 'prayer' && d.body) {
+      state.prayers.push({
+        id: generateId('prayer'),
+        title: String(d.title || 'Assigned Prayer').slice(0, 100),
+        tag: String(d.tag || 'Assigned').slice(0, 32),
+        assignedBy,
+        body: String(d.body).slice(0, 5000),
+        active: true,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      });
+      showToast(`Prayer added from ${assignedBy || 'Pastor'}.`);
+    } else if (d.kind === 'verse' && d.body) {
+      state.affirmations.push({
+        id: generateId('aff'),
+        tag: String(d.tag || 'Verse').slice(0, 32),
+        assignedBy,
+        text: String(d.body).slice(0, 500),
+        targetReps: Math.max(1, Math.min(50, Number(d.targetReps) || 5)),
+        active: true,
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      });
+      showToast(`Verse added from ${assignedBy || 'Pastor'}.`);
+    } else if (d.kind === 'penance' && d.body) {
+      const match = d.confessionId ? state.confessions.find((c) => c.id === d.confessionId) : null;
+      if (match) {
+        match.penance = String(d.body).slice(0, 280);
+        if (assignedBy) match.assignedBy = assignedBy;
+        match.penanceDone = false;
+        if (match.status === 'carried') match.status = 'confessed';
+        match.updatedAt = Date.now();
+      } else {
+        state.confessions.push({
+          id: generateId('conf'),
+          category: 'Penance',
+          status: 'confessed',
+          body: '(Assigned by Pastor)',
+          penance: String(d.body).slice(0, 280),
+          assignedBy,
+          sharedPastorIds: [entry.channelId],
+          penanceDone: false,
+          createdAt: Date.now(),
+          updatedAt: Date.now()
+        });
+      }
+      showToast(`Penance accepted from ${assignedBy || 'Pastor'}.`);
+    }
+
+    saveState();
+    await deleteInboxItemRemote(entry);
+    renderAll();
+    schedulePastorSync();
+  }
+
+  async function declinePastorInboxItem(entry) {
+    await deleteInboxItemRemote(entry);
+    showToast('Assignment declined.');
+  }
+
+  async function createPastorInvite(myAlias, pastorAlias) {
+    const submitBtn = document.getElementById('btn-submit-create-invite');
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Creating...';
+    try {
+      const res = await fetch(`${SHARE_API_URL}/channel`, { method: 'POST' });
+      if (!res.ok) throw new Error('Channel create failed');
+      const { channelId, ownerToken, inviteCode } = await res.json();
+      const key = generateChannelKeyB64();
+
+      const newLink = {
+        channelId,
+        key,
+        ownerToken,
+        myAlias: myAlias.slice(0, 40),
+        pastorAlias: pastorAlias.slice(0, 40),
+        shareReflections: true,
+        linkedAt: Date.now(),
+        lastSyncedAt: null
+      };
+
+      state.pastorLinks.push(newLink);
+      saveState();
+      await syncPastorChannel(newLink);
+      saveState();
+
+      const aliasB64 = bytesToBase64Url(new TextEncoder().encode(myAlias.slice(0, 40)));
+      const inviteUrl = `${getCleanAppUrl()}#pl=${channelId}.${inviteCode}.${key}.${aliasB64}`;
+
+      document.getElementById('output-pastor-invite-url').value = inviteUrl;
+      document.getElementById('pastor-invite-result').hidden = false;
+      renderPastorLinks();
+      showToast('One-time 15-min Pastor invite created.');
+    } catch {
+      showToast('Could not create Pastor Link. Check your connection.');
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Generate 15-Min Invite Link';
+    }
+  }
+
+  async function disconnectPastorLink(channelId) {
+    const link = (state.pastorLinks || []).find((l) => l.channelId === channelId);
+    if (!link) return;
+    if (!confirm(`Disconnect ${link.pastorAlias} and immediately wipe this encrypted channel from Cloudflare?`)) return;
+
+    try {
+      await fetch(`${SHARE_API_URL}/channel/${channelId}`, {
+        method: 'DELETE',
+        headers: { 'X-Channel-Token': link.ownerToken }
+      });
+    } catch {}
+
+    state.pastorLinks = state.pastorLinks.filter((l) => l.channelId !== channelId);
+    // Strip this pastor from any confession's sharedPastorIds
+    state.confessions.forEach((c) => {
+      if (Array.isArray(c.sharedPastorIds)) {
+        c.sharedPastorIds = c.sharedPastorIds.filter((id) => id !== channelId);
+      }
+    });
+    pastorInboxItems = pastorInboxItems.filter((i) => i.channelId !== channelId);
+    saveState();
+    updatePastorInboxBadge();
+    renderPastorModal();
+    showToast(`${link.pastorAlias} disconnected & channel wiped.`);
+  }
+
+  function openPastorInviteModal() {
+    if (!pendingPastorInvite) return;
+    document.getElementById('invite-acolyte-desc').textContent =
+      `${pendingPastorInvite.acolyteAlias} invited you to oversee their devotion in your Flock.`;
+    document.getElementById('input-accept-acolyte-alias').value = pendingPastorInvite.acolyteAlias || 'Acolyte';
+    const existingPastorName = state.flockLinks?.[0]?.myPastorName || '';
+    document.getElementById('input-accept-my-pastor-name').value = existingPastorName;
+    document.getElementById('pastor-invite-modal').hidden = false;
+  }
+
+  function closePastorInviteModal() {
+    pendingPastorInvite = null;
+    document.getElementById('pastor-invite-modal').hidden = true;
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
+
+  async function claimPendingPastorInvite(event) {
+    event.preventDefault();
+    if (!pendingPastorInvite) return;
+    const acolyteAlias = document.getElementById('input-accept-acolyte-alias').value.trim() || 'Acolyte';
+    const myPastorName = document.getElementById('input-accept-my-pastor-name').value.trim() || 'Pastor';
+    const btn = document.getElementById('btn-confirm-pastor-invite');
+    btn.disabled = true;
+    btn.textContent = 'Connecting...';
+
+    try {
+      const res = await fetch(`${SHARE_API_URL}/channel/${pendingPastorInvite.channelId}/claim`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inviteCode: pendingPastorInvite.inviteCode })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Invite link expired or already used.');
+        closePastorInviteModal();
+        return;
+      }
+      const { pastorToken } = await res.json();
+      const existingIdx = state.flockLinks.findIndex((f) => f.channelId === pendingPastorInvite.channelId);
+      const record = {
+        channelId: pendingPastorInvite.channelId,
+        key: pendingPastorInvite.key,
+        pastorToken,
+        acolyteAlias: acolyteAlias.slice(0, 40),
+        myPastorName: myPastorName.slice(0, 40),
+        linkedAt: Date.now()
+      };
+      if (existingIdx !== -1) state.flockLinks[existingIdx] = record;
+      else state.flockLinks.push(record);
+
+      saveState();
+      closePastorInviteModal();
+      openPastorModal('flock');
+      showToast(`${acolyteAlias} added to My Flock.`);
+    } catch {
+      showToast('Could not claim invite. Check your connection.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Add to My Flock';
+    }
+  }
+
+  function clearFlockRamCache() {
+    flockStatusCache.clear();
+  }
+
+  async function refreshFlockStatuses() {
+    const flock = state.flockLinks || [];
+    if (flock.length === 0) {
+      renderFlockList();
+      return;
+    }
+
+    flock.forEach((f) => {
+      flockStatusCache.set(f.channelId, { loading: true });
+    });
+    renderFlockList();
+
+    await Promise.all(flock.map(async (f) => {
+      try {
+        const res = await fetch(`${SHARE_API_URL}/channel/${f.channelId}/status`, {
+          headers: { 'X-Channel-Token': f.pastorToken }
+        });
+        if (res.status === 404) {
+          flockStatusCache.set(f.channelId, { disconnected: true });
+          return;
+        }
+        if (!res.ok) {
+          flockStatusCache.set(f.channelId, { error: 'Unable to fetch status' });
+          return;
+        }
+        const json = await res.json();
+        if (json.empty) {
+          flockStatusCache.set(f.channelId, { empty: true });
+          return;
+        }
+        const status = await decryptFromShare(json.ct, json.iv, f.key);
+        flockStatusCache.set(f.channelId, {
+          status,
+          updatedAt: json.updatedAt || status?.syncedAt || Date.now()
+        });
+      } catch {
+        flockStatusCache.set(f.channelId, { error: 'Connection error' });
+      }
+    }));
+
+    const modal = document.getElementById('pastor-modal');
+    if (modal && !modal.hidden) {
+      renderFlockList();
+    }
+  }
+
+  function removeFlockMember(channelId) {
+    const f = (state.flockLinks || []).find((x) => x.channelId === channelId);
+    if (!f) return;
+    if (!confirm(`Remove ${f.acolyteAlias} from My Flock?`)) return;
+    state.flockLinks = state.flockLinks.filter((x) => x.channelId !== channelId);
+    flockStatusCache.delete(channelId);
+    expandedFlockIds.delete(channelId);
+    saveState();
+    renderPastorModal();
+    showToast(`${f.acolyteAlias} removed from Flock.`);
+  }
+
+  function openAssignAcolyteModal(channelId, kind, confessionCtx = null) {
+    const f = (state.flockLinks || []).find((x) => x.channelId === channelId);
+    if (!f) return;
+    document.getElementById('assign-channel-id').value = channelId;
+    document.getElementById('assign-kind').value = kind;
+    document.getElementById('assign-confession-id').value = confessionCtx?.id || '';
+
+    const heading = document.getElementById('assign-acolyte-heading');
+    const ctxNote = document.getElementById('assign-context-note');
+    const titleField = document.getElementById('assign-title-field');
+    const tagField = document.getElementById('assign-tag-field');
+    const repsField = document.getElementById('assign-reps-field');
+    const bodyLabel = document.getElementById('assign-body-label');
+    const titleInput = document.getElementById('input-assign-title');
+    const tagInput = document.getElementById('input-assign-tag');
+    const bodyInput = document.getElementById('input-assign-body');
+
+    titleInput.value = '';
+    tagInput.value = '';
+    bodyInput.value = '';
+    document.getElementById('input-assign-reps').value = '5';
+
+    if (kind === 'prayer') {
+      heading.textContent = `Assign Prayer to ${f.acolyteAlias}`;
+      ctxNote.hidden = true;
+      titleField.hidden = false;
+      titleInput.required = true;
+      tagField.hidden = false;
+      repsField.hidden = true;
+      bodyLabel.textContent = 'Prayer Text';
+      bodyInput.placeholder = 'Write the prayer to assign...';
+    } else if (kind === 'verse') {
+      heading.textContent = `Assign Verse to ${f.acolyteAlias}`;
+      ctxNote.hidden = true;
+      titleField.hidden = true;
+      titleInput.required = false;
+      tagField.hidden = false;
+      repsField.hidden = false;
+      bodyLabel.textContent = 'Verse / Mantra Text';
+      bodyInput.placeholder = 'e.g., Discipline brings this pig peace...';
+    } else {
+      heading.textContent = `Assign Penance to ${f.acolyteAlias}`;
+      titleField.hidden = true;
+      titleInput.required = false;
+      tagField.hidden = true;
+      repsField.hidden = true;
+      bodyLabel.textContent = 'Penance / Resolution';
+      bodyInput.placeholder = 'e.g., Repeat Discipline verse 10× and journal tonight...';
+      if (confessionCtx) {
+        ctxNote.textContent = `For [${confessionCtx.category}]: "${confessionCtx.body.slice(0, 120)}${confessionCtx.body.length > 120 ? '…' : ''}"`;
+        ctxNote.hidden = false;
+      } else {
+        ctxNote.hidden = true;
+      }
+    }
+
+    document.getElementById('assign-acolyte-modal').hidden = false;
+    (kind === 'prayer' ? titleInput : bodyInput).focus();
+  }
+
+  async function submitAssignAcolyte(event) {
+    event.preventDefault();
+    const channelId = document.getElementById('assign-channel-id').value;
+    const kind = document.getElementById('assign-kind').value;
+    const confessionId = document.getElementById('assign-confession-id').value;
+    const title = document.getElementById('input-assign-title').value.trim();
+    const tag = document.getElementById('input-assign-tag').value.trim();
+    const body = document.getElementById('input-assign-body').value.trim();
+    const targetReps = Math.max(1, Math.min(50, Number(document.getElementById('input-assign-reps').value) || 5));
+
+    const f = (state.flockLinks || []).find((x) => x.channelId === channelId);
+    if (!f || !body) return;
+
+    const btn = document.getElementById('btn-submit-assign-acolyte');
+    btn.disabled = true;
+    btn.textContent = 'Encrypting & Sending...';
+    try {
+      const payload = {
+        kind,
+        title,
+        tag,
+        body,
+        targetReps,
+        confessionId: confessionId || '',
+        assignedBy: f.myPastorName || 'Pastor',
+        sentAt: Date.now()
+      };
+      const enc = await encryptWithKey(payload, f.key);
+      const res = await fetch(`${SHARE_API_URL}/channel/${channelId}/inbox`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Channel-Token': f.pastorToken
+        },
+        body: JSON.stringify(enc)
+      });
+      if (!res.ok) throw new Error('Send failed');
+      document.getElementById('assign-acolyte-modal').hidden = true;
+      showToast(`Encrypted ${kind} sent to ${f.acolyteAlias}.`);
+    } catch {
+      showToast('Could not send assignment. Channel may be disconnected.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Send Encrypted Assignment';
+    }
+  }
+
+  function renderPastorInbox() {
+    const section = document.getElementById('pastor-inbox-section');
+    const list = document.getElementById('pastor-inbox-list');
+    if (!section || !list) return;
+
+    if (pastorInboxItems.length === 0) {
+      section.hidden = true;
+      list.innerHTML = '';
+      return;
+    }
+
+    section.hidden = false;
+    list.innerHTML = '';
+    pastorInboxItems.forEach((entry) => {
+      const d = entry.data;
+      const kindLabel = d.kind === 'prayer' ? 'Prayer' : d.kind === 'verse' ? 'Verse' : 'Penance';
+      const card = document.createElement('div');
+      card.className = 'pastor-inbox-card';
+      card.innerHTML = `
+        <div class="pastor-inbox-top">
+          <div class="prayer-item-title-row">
+            <span class="prayer-tag">${escapeHtml(kindLabel)}</span>
+            <span class="assigned-pill">From ${escapeHtml(entry.pastorAlias)}</span>
+          </div>
+          <span class="pastor-link-meta">${escapeHtml(formatRelativeTime(entry.createdAt))}</span>
+        </div>
+        ${d.title ? `<h4 class="pastor-inbox-title">${escapeHtml(d.title)}</h4>` : ''}
+        <div class="pastor-inbox-body">${escapeHtml(d.body)}</div>
+        <div class="pastor-inbox-actions">
+          <button class="ghost-btn btn-sm" data-action="decline" type="button">Decline</button>
+          <button class="primary-btn btn-sm" data-action="accept" type="button">Accept</button>
+        </div>
+      `;
+      card.querySelector('[data-action="accept"]').addEventListener('click', () => acceptPastorInboxItem(entry));
+      card.querySelector('[data-action="decline"]').addEventListener('click', () => declinePastorInboxItem(entry));
+      list.appendChild(card);
+    });
+  }
+
+  function renderPastorLinks() {
+    const list = document.getElementById('pastor-links-list');
+    const empty = document.getElementById('pastor-links-empty');
+    const syncBtn = document.getElementById('btn-sync-pastors');
+    if (!list || !empty) return;
+
+    const links = state.pastorLinks || [];
+    syncBtn.hidden = links.length === 0;
+    empty.hidden = links.length > 0;
+    list.innerHTML = '';
+
+    links.forEach((link) => {
+      const sharedCount = (state.confessions || []).filter(
+        (c) => Array.isArray(c.sharedPastorIds) && c.sharedPastorIds.includes(link.channelId)
+      ).length;
+
+      const card = document.createElement('div');
+      card.className = 'pastor-link-card';
+      card.innerHTML = `
+        <div class="pastor-link-top">
+          <span class="pastor-link-name">${escapeHtml(link.pastorAlias)}</span>
+          <span class="pastor-link-meta">Synced ${escapeHtml(formatRelativeTime(link.lastSyncedAt))}</span>
+        </div>
+        <div class="pastor-link-toggles">
+          <label class="checkbox-row">
+            <input type="checkbox" class="toggle-share-reflections" ${link.shareReflections !== false ? 'checked' : ''} />
+            <span>Share Today's Reflection</span>
+          </label>
+        </div>
+        <div class="pastor-link-actions">
+          <span class="pastor-link-meta">Alias: ${escapeHtml(link.myAlias)} · ${sharedCount} shared confession${sharedCount === 1 ? '' : 's'}</span>
+          <button class="danger-text-btn" data-action="disconnect" type="button">Disconnect &amp; Wipe</button>
+        </div>
+      `;
+      card.querySelector('.toggle-share-reflections').addEventListener('change', (e) => {
+        link.shareReflections = e.target.checked;
+        saveState();
+        syncPastorChannel(link).then(() => {
+          saveState();
+          showToast(link.shareReflections ? `Reflections shared with ${link.pastorAlias}.` : `Reflections hidden from ${link.pastorAlias}.`);
+        });
+      });
+      card.querySelector('[data-action="disconnect"]').addEventListener('click', () => disconnectPastorLink(link.channelId));
+      list.appendChild(card);
+    });
+  }
+
+  function renderFlockList() {
+    const list = document.getElementById('flock-list');
+    const empty = document.getElementById('flock-empty');
+    const countBadge = document.getElementById('flock-member-count');
+    if (!list || !empty) return;
+
+    const flock = state.flockLinks || [];
+    if (countBadge) countBadge.textContent = flock.length > 0 ? `(${flock.length})` : '';
+    empty.hidden = flock.length > 0;
+    list.innerHTML = '';
+
+    flock.forEach((f) => {
+      const entry = flockStatusCache.get(f.channelId);
+      const isExpanded = expandedFlockIds.has(f.channelId);
+      const card = document.createElement('div');
+      card.className = `flock-card${isExpanded ? ' is-expanded' : ''}`;
+
+      let syncText = 'Tap Refresh';
+      let pillsHtml = '';
+      let detailsHtml = '';
+
+      if (!entry || entry.loading) {
+        syncText = 'Decrypting...';
+        pillsHtml = `<span class="flock-pill">Fetching encrypted status...</span>`;
+      } else if (entry.disconnected) {
+        syncText = 'Disconnected';
+        pillsHtml = `<span class="flock-pill">Acolyte disconnected this channel</span>`;
+      } else if (entry.error) {
+        syncText = 'Offline';
+        pillsHtml = `<span class="flock-pill">${escapeHtml(entry.error)}</span>`;
+      } else if (entry.empty || !entry.status) {
+        syncText = 'Waiting for sync';
+        pillsHtml = `<span class="flock-pill">Waiting for first check-in</span>`;
+      } else {
+        const s = entry.status;
+        syncText = `Synced ${formatRelativeTime(entry.updatedAt)}`;
+        const goalMet = (s.usageTodaySec || 0) >= (s.usageGoalSec || 300);
+        const verseMet = (s.verseReps || 0) >= (s.verseTarget || 5);
+        const calText = goalMet
+          ? `5m+ Today (${s.usageStreak || 0}d strk)`
+          : `${formatUsageDuration(s.usageTodaySec || 0)} (${s.usageStreak || 0}d strk)`;
+
+        pillsHtml = `
+          <span class="flock-pill${s.prayedToday ? ' is-done' : ''}">
+            <span class="flock-pill-dot"></span>${s.prayedToday ? 'Prayed Today' : 'Not Prayed Yet'}
+          </span>
+          <span class="flock-pill${verseMet ? ' is-done' : ''}">
+            <span class="flock-pill-dot"></span>Verses ${s.verseReps || 0}/${s.verseTarget || 5}
+          </span>
+          <span class="flock-pill${goalMet ? ' is-done' : ''}">
+            <span class="flock-pill-dot"></span>${escapeHtml(calText)}
+          </span>
+        `;
+
+        const prayersHtml = Array.isArray(s.prayersRead) && s.prayersRead.length > 0
+          ? `<ul class="flock-prayers-list">${s.prayersRead.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>`
+          : `<span class="pastor-link-meta">None recorded today</span>`;
+
+        const reflectionHtml = s.reflection === null
+          ? `<span class="pastor-link-meta">Private (not shared)</span>`
+          : (s.reflection && s.reflection.trim()
+            ? `<blockquote class="flock-reflection-quote">${escapeHtml(s.reflection)}</blockquote>`
+            : `<span class="pastor-link-meta">No reflection written today</span>`);
+
+        const confs = Array.isArray(s.confessions) ? s.confessions : [];
+        const confsHtml = confs.length > 0
+          ? confs.map((c, idx) => `
+              <div class="flock-confession-item">
+                <div class="prayer-item-title-row">
+                  <span class="prayer-badge is-tag">${escapeHtml(c.category)}</span>
+                  <span class="pastor-link-meta">${escapeHtml(c.status)}</span>
+                </div>
+                <div class="flock-confession-text">${escapeHtml(c.body)}</div>
+                <div class="flock-confession-foot">
+                  <span>${c.penance ? `Penance: ${escapeHtml(c.penance)} (${c.penanceDone ? 'Done ✓' : 'Pending'})` : 'No penance assigned'}</span>
+                  <button class="ghost-btn btn-sm" data-assign-conf-idx="${idx}" type="button">Assign Penance</button>
+                </div>
+              </div>
+            `).join('')
+          : `<span class="pastor-link-meta">No confessions shared with you</span>`;
+
+        detailsHtml = `
+          <div class="flock-detail-block">
+            <span class="flock-detail-label">Prayers Read Today</span>
+            ${prayersHtml}
+          </div>
+          <div class="flock-detail-block">
+            <span class="flock-detail-label">Today's Reflection</span>
+            ${reflectionHtml}
+          </div>
+          <div class="flock-detail-block">
+            <span class="flock-detail-label">Shared Confessions (${confs.length})</span>
+            ${confsHtml}
+          </div>
+          <div class="flock-detail-block">
+            <span class="flock-detail-label">Devotion Calendar</span>
+            <span class="pastor-link-meta">${s.daysMetMonth || 0} / ${s.daysInMonth || 30} days met this month · ${formatUsageDuration(s.usageTodaySec || 0)} today</span>
+          </div>
+        `;
+      }
+
+      card.innerHTML = `
+        <button class="flock-card-summary" type="button" aria-expanded="${isExpanded}">
+          <div class="flock-summary-top">
+            <span class="flock-acolyte-name">${escapeHtml(f.acolyteAlias)}</span>
+            <span class="flock-summary-right">
+              <span>${escapeHtml(syncText)}</span>
+              <svg class="flock-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </span>
+          </div>
+          <div class="flock-pills-row">${pillsHtml}</div>
+        </button>
+        <div class="flock-card-details" ${isExpanded ? '' : 'hidden'}>
+          ${detailsHtml}
+          <div class="flock-card-actions">
+            <div class="flock-assign-btns">
+              <button class="ghost-btn btn-sm" data-assign="prayer" type="button">+ Prayer</button>
+              <button class="ghost-btn btn-sm" data-assign="verse" type="button">+ Verse</button>
+              <button class="ghost-btn btn-sm" data-assign="penance" type="button">+ Penance</button>
+            </div>
+            <button class="danger-text-btn" data-action="remove-flock" type="button">Remove</button>
+          </div>
+        </div>
+      `;
+
+      card.querySelector('.flock-card-summary').addEventListener('click', () => {
+        if (expandedFlockIds.has(f.channelId)) expandedFlockIds.delete(f.channelId);
+        else expandedFlockIds.add(f.channelId);
+        renderFlockList();
+      });
+
+      card.querySelectorAll('[data-assign]').forEach((btn) => {
+        btn.addEventListener('click', () => openAssignAcolyteModal(f.channelId, btn.dataset.assign));
+      });
+      card.querySelectorAll('[data-assign-conf-idx]').forEach((btn) => {
+        const idx = Number(btn.dataset.assignConfIdx);
+        const conf = entry?.status?.confessions?.[idx];
+        if (conf) {
+          btn.addEventListener('click', () => openAssignAcolyteModal(f.channelId, 'penance', conf));
+        }
+      });
+      card.querySelector('[data-action="remove-flock"]').addEventListener('click', () => removeFlockMember(f.channelId));
+
+      list.appendChild(card);
+    });
+  }
+
+  function switchPastorTab(tab) {
+    activePastorTab = tab === 'flock' ? 'flock' : 'pastors';
+    const tabMine = document.getElementById('pastor-tab-mine');
+    const tabFlock = document.getElementById('pastor-tab-flock');
+    const panelMine = document.getElementById('pastor-panel-mine');
+    const panelFlock = document.getElementById('pastor-panel-flock');
+
+    tabMine.classList.toggle('is-active', activePastorTab === 'pastors');
+    tabFlock.classList.toggle('is-active', activePastorTab === 'flock');
+    tabMine.setAttribute('aria-selected', String(activePastorTab === 'pastors'));
+    tabFlock.setAttribute('aria-selected', String(activePastorTab === 'flock'));
+    panelMine.hidden = activePastorTab !== 'pastors';
+    panelFlock.hidden = activePastorTab !== 'flock';
+
+    if (activePastorTab === 'flock') {
+      refreshFlockStatuses();
+    } else {
+      pollPastorInboxes();
+      renderPastorLinks();
+    }
+  }
+
+  function renderPastorModal() {
+    renderPastorInbox();
+    renderPastorLinks();
+    renderFlockList();
+  }
+
+  function openPastorModal(preferredTab = null) {
+    const defaultTab =
+      preferredTab ||
+      (state.flockLinks.length > 0 && state.pastorLinks.length === 0 ? 'flock' : 'pastors');
+    document.getElementById('pastor-invite-create').hidden = true;
+    document.getElementById('pastor-invite-result').hidden = true;
+    document.getElementById('pastor-modal').hidden = false;
+    switchPastorTab(defaultTab);
+  }
+
+  function closePastorModal() {
+    document.getElementById('pastor-modal').hidden = true;
+    clearFlockRamCache();
   }
 
   // --- Utilities ---
@@ -3464,6 +4375,7 @@
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         tickActiveUsage(true);
+        clearFlockRamCache();
         showCurtain();
       } else {
         lastUsageTick = Date.now();
@@ -3474,21 +4386,12 @@
     window.addEventListener('focus', hideCurtain);
     window.addEventListener('pagehide', () => {
       tickActiveUsage(true);
+      clearFlockRamCache();
       showCurtain();
     });
     window.addEventListener('pageshow', () => {
       lastUsageTick = Date.now();
       hideCurtain();
-    });
-
-    document.getElementById('btn-theme-toggle').addEventListener('click', () => {
-      const idx = THEMES.indexOf(normalizeTheme(state.settings.theme));
-      const next = THEMES[(idx + 1) % THEMES.length];
-      state.settings.theme = next;
-      saveState();
-      applyAppearance();
-      syncSettingsUI();
-      showToast(`Theme: ${THEME_LABELS[next]}`);
     });
 
     document.getElementById('btn-lock-now').addEventListener('click', () => {
@@ -3637,6 +4540,75 @@
     document.getElementById('btn-cancel-confession').addEventListener('click', () => { document.getElementById('confession-modal').hidden = true; });
     document.getElementById('btn-delete-confession').addEventListener('click', deleteCurrentConfession);
     document.getElementById('confession-modal').addEventListener('click', (e) => { if (e.target.id === 'confession-modal') e.target.hidden = true; });
+
+    // Pastor Link & Flock modals
+    const pastorModal = document.getElementById('pastor-modal');
+    document.getElementById('btn-pastor-link').addEventListener('click', () => openPastorModal());
+    document.getElementById('btn-close-pastor').addEventListener('click', closePastorModal);
+    pastorModal.addEventListener('click', (e) => { if (e.target.id === 'pastor-modal') closePastorModal(); });
+    document.querySelectorAll('[data-pastor-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => switchPastorTab(btn.dataset.pastorTab));
+    });
+    document.getElementById('btn-open-create-invite').addEventListener('click', () => {
+      const box = document.getElementById('pastor-invite-create');
+      box.hidden = !box.hidden;
+      document.getElementById('pastor-invite-result').hidden = true;
+      if (!box.hidden) {
+        const lastAlias = state.pastorLinks?.[0]?.myAlias || '';
+        document.getElementById('input-my-alias').value = lastAlias;
+        document.getElementById('input-pastor-alias').value = '';
+        document.getElementById(lastAlias ? 'input-pastor-alias' : 'input-my-alias').focus();
+      }
+    });
+    document.getElementById('btn-cancel-create-invite').addEventListener('click', () => {
+      document.getElementById('pastor-invite-create').hidden = true;
+    });
+    document.getElementById('pastor-invite-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const myAlias = document.getElementById('input-my-alias').value.trim();
+      const pastorAlias = document.getElementById('input-pastor-alias').value.trim();
+      if (!myAlias || !pastorAlias) return;
+      createPastorInvite(myAlias, pastorAlias);
+    });
+    document.getElementById('btn-share-invite-url').addEventListener('click', async () => {
+      const url = document.getElementById('output-pastor-invite-url').value;
+      if (!url) return;
+      const text = `One-time Pastor Link invite (expires in 15 min) — Devote\n${url}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'Devote — Pastor Link Invite', text });
+          return;
+        } catch {}
+      }
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('Invite link copied.');
+      } catch {
+        prompt('Copy invite link:', url);
+      }
+    });
+    document.getElementById('btn-sync-pastors').addEventListener('click', () => syncAllPastorChannels(true));
+    document.getElementById('btn-refresh-flock').addEventListener('click', () => refreshFlockStatuses());
+
+    // Accept Acolyte Invite modal
+    document.getElementById('accept-invite-form').addEventListener('submit', claimPendingPastorInvite);
+    document.getElementById('btn-close-pastor-invite').addEventListener('click', closePastorInviteModal);
+    document.getElementById('btn-decline-pastor-invite').addEventListener('click', closePastorInviteModal);
+    document.getElementById('pastor-invite-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'pastor-invite-modal') closePastorInviteModal();
+    });
+
+    // Assign to Acolyte modal
+    document.getElementById('assign-acolyte-form').addEventListener('submit', submitAssignAcolyte);
+    document.getElementById('btn-close-assign-acolyte').addEventListener('click', () => {
+      document.getElementById('assign-acolyte-modal').hidden = true;
+    });
+    document.getElementById('btn-cancel-assign-acolyte').addEventListener('click', () => {
+      document.getElementById('assign-acolyte-modal').hidden = true;
+    });
+    document.getElementById('assign-acolyte-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'assign-acolyte-modal') e.target.hidden = true;
+    });
 
     // Usage Calendar modal
     const calendarModal = document.getElementById('calendar-modal');
@@ -3802,6 +4774,12 @@
           closeConfessionReviewModal();
         } else if (!document.getElementById('penance-received-modal').hidden) {
           closePenanceReceivedModal();
+        } else if (!document.getElementById('assign-acolyte-modal').hidden) {
+          document.getElementById('assign-acolyte-modal').hidden = true;
+        } else if (!document.getElementById('pastor-invite-modal').hidden) {
+          closePastorInviteModal();
+        } else if (!document.getElementById('pastor-modal').hidden) {
+          closePastorModal();
         } else if (!document.getElementById('calendar-modal').hidden) {
           document.getElementById('calendar-modal').hidden = true;
         } else if (!settingsModal.hidden) {
@@ -3821,6 +4799,7 @@
   bindEvents();
   renderAll();
   maybeFireLocalNotification();
+  pollPastorInboxes();
   lastUsageTick = Date.now();
   setInterval(() => tickActiveUsage(false), 1000);
 

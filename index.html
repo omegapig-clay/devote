@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=39" />
+  <link rel="stylesheet" href="./styles.css?v=40" />
 </head>
 <body>
   <div class="app-shell">
@@ -36,15 +36,16 @@
       </nav>
 
       <div class="top-actions">
+        <button class="icon-btn icon-btn-badge-host" id="btn-pastor-link" type="button" title="Pastor Link & Flock" aria-label="Pastor Link & Flock">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span class="icon-corner-dot is-inbox" id="pastor-inbox-dot" hidden aria-hidden="true"></span>
+        </button>
         <button class="icon-btn icon-btn-calendar" id="btn-usage-calendar" type="button" title="Devotion Calendar" aria-label="Devotion Calendar">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
           <span class="calendar-goal-dot" id="calendar-goal-dot" hidden aria-hidden="true"></span>
         </button>
         <button class="icon-btn" id="btn-public-toggle" type="button" title="Toggle Public Reading Mode" aria-label="Toggle Public Reading Mode" aria-pressed="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
-        </button>
-        <button class="icon-btn" id="btn-theme-toggle" type="button" title="Switch theme (Cobalt / Blackout / Leather)" aria-label="Switch theme">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor" stroke="none"/></svg>
         </button>
         <button class="icon-btn" id="btn-lock-now" type="button" title="Lock with PIN" aria-label="Lock app" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
@@ -437,6 +438,10 @@
             <input type="text" id="input-confession-assigned" class="text-input" placeholder="e.g., Sir, Master" maxlength="60" />
           </div>
         </div>
+        <div class="field" id="confession-pastors-field" hidden>
+          <label>Share with linked Pastor(s) <span class="field-hint">(optional — only checked Pastors will see this)</span></label>
+          <div class="pastor-share-checks" id="confession-pastors-list"></div>
+        </div>
         <div class="modal-actions">
           <button class="danger-text-btn" id="btn-delete-confession" type="button" hidden>Delete</button>
           <div class="modal-actions-right">
@@ -599,7 +604,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=27" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">Devote v2.39</div>
+              <div class="setting-label">Devote v2.40</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -803,13 +808,171 @@
     </div>
   </div>
 
+  <!-- PASTOR LINK & FLOCK MODAL -->
+  <div class="modal-backdrop" id="pastor-modal" hidden aria-modal="true" role="dialog" aria-labelledby="pastor-modal-heading">
+    <div class="modal-card modal-card-wide pastor-modal-card">
+      <div class="modal-header">
+        <h2 id="pastor-modal-heading">Pastor Link</h2>
+        <button class="icon-btn icon-btn-sm" id="btn-close-pastor" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <div class="pastor-modal-body">
+        <div class="pastor-subtabs" role="tablist" aria-label="Pastor Link sections">
+          <button class="sub-tab is-active" id="pastor-tab-mine" data-pastor-tab="pastors" type="button" role="tab" aria-selected="true">
+            My Pastors <span class="nav-badge" id="pastor-inbox-count" hidden>0</span>
+          </button>
+          <button class="sub-tab" id="pastor-tab-flock" data-pastor-tab="flock" type="button" role="tab" aria-selected="false">
+            My Flock <span class="pastor-tab-count" id="flock-member-count"></span>
+          </button>
+        </div>
+
+        <!-- PANEL: MY PASTORS (Acolyte View) -->
+        <div id="pastor-panel-mine" class="pastor-panel">
+          <!-- Incoming Assignments from Pastors -->
+          <div id="pastor-inbox-section" class="pastor-section" hidden>
+            <div class="pastor-section-header">
+              <span class="settings-group-title">Incoming Assignments</span>
+            </div>
+            <div id="pastor-inbox-list" class="pastor-stack"></div>
+          </div>
+
+          <!-- Invite a Pastor Form -->
+          <div id="pastor-invite-create" class="pastor-invite-box" hidden>
+            <form id="pastor-invite-form" class="pastor-inline-form">
+              <div class="field-row">
+                <div class="field">
+                  <label for="input-my-alias">Your Alias <span class="field-hint">(shown to Pastor)</span></label>
+                  <input type="text" id="input-my-alias" class="text-input" placeholder="e.g., pigClay" maxlength="40" required />
+                </div>
+                <div class="field">
+                  <label for="input-pastor-alias">Pastor's Name</label>
+                  <input type="text" id="input-pastor-alias" class="text-input" placeholder="e.g., Pastor Jay" maxlength="40" required />
+                </div>
+              </div>
+              <div class="pastor-inline-actions">
+                <button class="ghost-btn btn-sm" id="btn-cancel-create-invite" type="button">Cancel</button>
+                <button class="primary-btn btn-sm" id="btn-submit-create-invite" type="submit">Generate 15-Min Invite Link</button>
+              </div>
+            </form>
+            <div id="pastor-invite-result" class="pastor-invite-result" hidden>
+              <p class="setting-desc">One-time encrypted link (expires in 15 min or on first claim):</p>
+              <div class="pastor-invite-url-row">
+                <input type="text" id="output-pastor-invite-url" class="text-input" readonly />
+                <button class="primary-btn btn-sm" id="btn-share-invite-url" type="button">Share / Copy</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Connected Pastors List -->
+          <div class="pastor-section">
+            <div class="pastor-section-header">
+              <span class="settings-group-title">Linked Pastors</span>
+              <div class="pastor-header-btns">
+                <button class="ghost-btn btn-sm" id="btn-sync-pastors" type="button" hidden>Sync Now</button>
+                <button class="primary-btn btn-sm" id="btn-open-create-invite" type="button">+ Invite Pastor</button>
+              </div>
+            </div>
+            <div id="pastor-links-list" class="pastor-stack"></div>
+            <div id="pastor-links-empty" class="pastor-empty">
+              <p>No Pastors linked yet.</p>
+              <p class="setting-desc">Generate a one-time E2E-encrypted invite link to let a Pastor check in on your daily devotion and send you prayers, verses, or penance.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL: MY FLOCK (Pastor View — RAM-Only) -->
+        <div id="pastor-panel-flock" class="pastor-panel" hidden>
+          <div class="pastor-section">
+            <div class="pastor-section-header">
+              <span class="settings-group-title">My Acolytes <span class="field-hint">(RAM-only · never cached)</span></span>
+              <button class="ghost-btn btn-sm" id="btn-refresh-flock" type="button">Refresh</button>
+            </div>
+            <div id="flock-list" class="pastor-stack"></div>
+            <div id="flock-empty" class="pastor-empty">
+              <p>No Acolytes in your Flock yet.</p>
+              <p class="setting-desc">When an Acolyte sends you their one-time Pastor Link invite, open it to add them here.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACCEPT ACOLYTE INVITE MODAL (opened from #pl=...) -->
+  <div class="modal-backdrop" id="pastor-invite-modal" hidden aria-modal="true" role="dialog" aria-labelledby="pastor-invite-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="prayer-item-title-row">
+          <span class="prayer-tag">Pastor Link Invite</span>
+        </div>
+        <button class="icon-btn icon-btn-sm" id="btn-close-pastor-invite" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="accept-invite-form" class="modal-form">
+        <p class="setting-desc" id="invite-acolyte-desc">An Acolyte invited you to oversee their devotion.</p>
+        <div class="field">
+          <label for="input-accept-acolyte-alias">Acolyte Name</label>
+          <input type="text" id="input-accept-acolyte-alias" class="text-input" placeholder="e.g., pigClay" maxlength="40" required />
+        </div>
+        <div class="field">
+          <label for="input-accept-my-pastor-name">Your Name <span class="field-hint">(shown on assignments you send)</span></label>
+          <input type="text" id="input-accept-my-pastor-name" class="text-input" placeholder="e.g., Pastor Jay" maxlength="40" required />
+        </div>
+        <p class="setting-desc">Their status is E2E encrypted and decrypted in memory only — never saved to your device storage.</p>
+        <div class="modal-actions">
+          <div class="modal-actions-right">
+            <button class="ghost-btn" id="btn-decline-pastor-invite" type="button">Close</button>
+            <button class="primary-btn" id="btn-confirm-pastor-invite" type="submit">Add to My Flock</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ASSIGN TO ACOLYTE MODAL (Prayer / Verse / Penance from Flock Card) -->
+  <div class="modal-backdrop" id="assign-acolyte-modal" hidden aria-modal="true" role="dialog" aria-labelledby="assign-acolyte-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="assign-acolyte-heading">Assign to Acolyte</h2>
+        <button class="icon-btn icon-btn-sm" id="btn-close-assign-acolyte" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="assign-acolyte-form" class="modal-form">
+        <input type="hidden" id="assign-channel-id" />
+        <input type="hidden" id="assign-kind" />
+        <input type="hidden" id="assign-confession-id" />
+        <p class="setting-desc" id="assign-context-note" hidden></p>
+        <div class="field" id="assign-title-field">
+          <label for="input-assign-title" id="assign-title-label">Title</label>
+          <input type="text" id="input-assign-title" class="text-input" maxlength="100" />
+        </div>
+        <div class="field" id="assign-tag-field">
+          <label for="input-assign-tag">Tag <span class="field-hint">(optional)</span></label>
+          <input type="text" id="input-assign-tag" class="text-input" placeholder="e.g., Obedience, Discipline" maxlength="32" />
+        </div>
+        <div class="field">
+          <label for="input-assign-body" id="assign-body-label">Text</label>
+          <textarea id="input-assign-body" class="text-input prayer-textarea" rows="5" required></textarea>
+        </div>
+        <div class="field" id="assign-reps-field" hidden>
+          <label for="input-assign-reps">Daily Repeat Target</label>
+          <input type="number" id="input-assign-reps" class="text-input" min="1" max="50" value="5" />
+        </div>
+        <div class="modal-actions">
+          <div class="modal-actions-right">
+            <button class="ghost-btn" id="btn-cancel-assign-acolyte" type="button">Cancel</button>
+            <button class="primary-btn" id="btn-submit-assign-acolyte" type="submit">Send Encrypted Assignment</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- AUTO-BLANK PRIVACY CURTAIN (shown when app/tab loses focus) -->
   <div class="privacy-curtain" id="privacy-curtain" hidden aria-hidden="true"></div>
 
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=39"></script>
-  <script src="./app.js?v=39"></script>
+  <script src="./base-content.js?v=40"></script>
+  <script src="./app.js?v=40"></script>
 </body>
 </html>

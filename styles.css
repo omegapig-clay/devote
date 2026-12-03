@@ -2056,6 +2056,439 @@ code {
   border-color: #E5C27A;
 }
 
+/* Pastor Link & Flock Modal */
+.icon-btn-badge-host {
+  position: relative;
+}
+
+.icon-corner-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+  box-shadow: 0 0 8px var(--warn);
+  pointer-events: none;
+}
+
+[data-theme="leather"] .icon-corner-dot {
+  background: #E5C27A;
+  box-shadow: 0 0 9px rgba(229, 194, 122, 0.9);
+}
+
+.pastor-modal-card {
+  max-width: 560px;
+}
+
+.pastor-modal-body {
+  padding: 16px 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: 78vh;
+  overflow-y: auto;
+}
+
+.pastor-subtabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: var(--bg-subtle);
+  padding: 4px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+}
+
+.pastor-subtabs .sub-tab {
+  justify-content: center;
+  width: 100%;
+}
+
+.pastor-tab-count {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  margin-left: 4px;
+}
+
+.pastor-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.pastor-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pastor-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pastor-section-header .settings-group-title {
+  margin: 0;
+}
+
+.pastor-header-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pastor-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pastor-empty {
+  background: var(--surface-inset);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+  padding: 18px 16px;
+  text-align: center;
+}
+
+.pastor-empty p {
+  margin: 0 0 6px;
+}
+
+.pastor-empty p:last-child {
+  margin-bottom: 0;
+}
+
+.pastor-invite-box {
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pastor-inline-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pastor-inline-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.pastor-invite-url-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.pastor-invite-url-row .text-input {
+  flex: 1;
+  font-size: 0.8rem;
+}
+
+/* Linked Pastor Card (Acolyte side) */
+.pastor-link-card {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pastor-link-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pastor-link-name {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  color: var(--ink);
+}
+
+.pastor-link-meta {
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+}
+
+.pastor-link-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.pastor-link-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+/* Incoming Assignment Card */
+.pastor-inbox-card {
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pastor-inbox-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pastor-inbox-title {
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  color: var(--ink);
+  margin: 0;
+}
+
+.pastor-inbox-body {
+  font-family: var(--font-serif);
+  font-size: 0.94rem;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+  white-space: pre-wrap;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.pastor-inbox-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+/* Collapsible Flock Card (Pastor side — RAM-only) */
+.flock-card {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  transition: border-color 0.16s ease;
+}
+
+.flock-card.is-expanded {
+  border-color: var(--border-strong);
+}
+
+.flock-card-summary {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 13px 15px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.flock-card-summary:hover {
+  background: var(--surface-hover);
+}
+
+.flock-summary-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.flock-acolyte-name {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  color: var(--ink);
+}
+
+.flock-summary-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+}
+
+.flock-chevron {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.2s ease;
+  color: var(--ink-secondary);
+}
+
+.flock-card.is-expanded .flock-chevron {
+  transform: rotate(180deg);
+}
+
+.flock-pills-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.flock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.73rem;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink-secondary);
+}
+
+.flock-pill.is-done {
+  border-color: var(--done);
+  background: var(--done-soft);
+  color: var(--done);
+}
+
+.flock-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.flock-card-details {
+  padding: 12px 15px 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.flock-detail-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.flock-detail-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.flock-prayers-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 0.86rem;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.flock-reflection-quote {
+  margin: 0;
+  padding: 9px 12px;
+  border-left: 2px solid var(--accent);
+  background: var(--surface);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  font-family: var(--font-serif);
+  font-size: 0.9rem;
+  color: var(--ink-secondary);
+  white-space: pre-wrap;
+}
+
+.flock-confession-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.flock-confession-text {
+  font-size: 0.85rem;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+
+.flock-confession-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+}
+
+.flock-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.flock-assign-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Confession Per-Pastor Checkboxes */
+.pastor-share-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pastor-share-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-inset);
+  font-size: 0.82rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.pastor-share-chip input {
+  accent-color: var(--accent);
+}
+
 /* Toast */
 .toast {
   position: fixed;
