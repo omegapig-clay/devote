@@ -2674,9 +2674,16 @@ code {
 /* Today Header Actions & Guided Daily Ritual Overlay */
 .today-header-actions {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 6px;
+  flex-shrink: 0;
+  min-width: 146px;
+}
+
+.today-header-actions > button {
+  width: 100%;
+  justify-content: center;
 }
 
 #btn-begin-ritual.is-service-done {

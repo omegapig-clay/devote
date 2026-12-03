@@ -10,21 +10,21 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=81';
+} from './js/crypto.js?v=82';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=81';
-import { createRitualController } from './js/ritual.js?v=81';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=81';
-import { renderQrToCanvas } from './js/qr.js?v=81';
+} from './js/reminders.js?v=82';
+import { createRitualController } from './js/ritual.js?v=82';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=82';
+import { renderQrToCanvas } from './js/qr.js?v=82';
 import {
   getDailyGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=81';
+} from './js/voice.js?v=82';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -1016,6 +1016,8 @@ import {
           saveState();
           renderConfessions();
           renderNavBadges();
+          renderJournal();
+          schedulePastorSync();
         });
       }
 
@@ -1036,7 +1038,9 @@ import {
         saveState();
         renderConfessions();
         renderNavBadges();
+        renderJournal();
         renderBanners();
+        schedulePastorSync();
       });
 
       const proofBtn = card.querySelector('[data-action="share-proof"]');
@@ -3234,6 +3238,7 @@ import {
     saveState();
     document.getElementById('confession-modal').hidden = true;
     renderAll();
+    schedulePastorSync();
   }
 
   // --- 4-Digit PIN Overlay Logic ---
