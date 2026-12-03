@@ -10,21 +10,22 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=87';
+} from './js/crypto.js?v=88';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=87';
-import { createRitualController } from './js/ritual.js?v=87';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=87';
-import { renderQrToCanvas } from './js/qr.js?v=87';
+} from './js/reminders.js?v=88';
+import { createRitualController } from './js/ritual.js?v=88';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=88';
+import { renderQrToCanvas } from './js/qr.js?v=88';
 import {
   getDailyGreeting,
+  getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=87';
+} from './js/voice.js?v=88';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -65,6 +66,8 @@ import {
       fontSize: 'normal',
       rotation: 'cycle',
       userName: '',
+      role: 'acolyte', // 'acolyte' | 'pastor' | 'both'
+      roleChosen: false,
       usageGoalMinutes: 5,
       lastCalendarSeenGoalKey: '',
       haptics: true,
@@ -106,6 +109,8 @@ import {
   const expandedFlockIds = new Set();
   const selectedFlockDayMap = new Map(); // channelId -> 'YYYY-MM-DD'
   let pastorInboxItems = []; // [{ channelId, pastorAlias, itemId, data, createdAt }]
+  let pastorConfFilter = 'needs'; // 'needs' | 'pending' | 'done' | 'all'
+  let pendingSendLibraryItem = null; // { kind: 'prayer'|'verse', title, tag, body, targetReps }
   let pastorSyncTimer = null;
   let suppressSyncPush = false;
   let isResettingData = false;
@@ -237,6 +242,14 @@ import {
 
     // Normalize legacy themes if imported
     merged.settings.theme = normalizeTheme(merged.settings.theme);
+
+    // Existing users upgrading to v3.3 skip first-boot role picker automatically
+    if (loaded && typeof loaded.settings?.roleChosen !== 'boolean') {
+      merged.settings.roleChosen = true;
+      if (!['acolyte', 'pastor', 'both'].includes(merged.settings.role)) {
+        merged.settings.role = merged.flockLinks.length > 0 ? 'both' : 'acolyte';
+      }
+    }
 
     // Non-destructive merge of BASE prayers & affirmations
     const dismissed = new Set(merged.dismissedBaseIds);
@@ -525,15 +538,61 @@ import {
     }
   }
 
+  // --- Role Layout (Acolyte / Pastor / Both) ---
+  function getAppRole() {
+    const r = state.settings?.role;
+    return ['acolyte', 'pastor', 'both'].includes(r) ? r : 'acolyte';
+  }
+
+  function applyRoleLayout() {
+    const role = getAppRole();
+    const isPastorOnly = role === 'pastor';
+    const isBoth = role === 'both';
+
+    const tabToday = document.getElementById('nav-tab-today');
+    const tabFlock = document.getElementById('nav-tab-flock');
+    const tabPrayers = document.getElementById('nav-tab-prayers');
+    const tabConf = document.getElementById('nav-tab-confessions');
+    const tabPastorConf = document.getElementById('nav-tab-pastor-confessions');
+    const tabJournal = document.getElementById('nav-tab-journal');
+
+    if (tabToday) tabToday.hidden = isPastorOnly;
+    if (tabFlock) tabFlock.hidden = role === 'acolyte';
+    if (tabPrayers) tabPrayers.textContent = isPastorOnly ? 'Library' : 'Prayers';
+    if (tabConf) tabConf.hidden = isPastorOnly;
+    if (tabPastorConf) tabPastorConf.hidden = !isPastorOnly;
+    if (tabJournal) tabJournal.hidden = isPastorOnly;
+
+    // Top-right icons: pure Pastor mode hides personal Calendar & Shield modal button (Flock is main tab)
+    const calBtn = document.getElementById('btn-usage-calendar');
+    const shieldBtn = document.getElementById('btn-pastor-link');
+    if (calBtn) calBtn.hidden = isPastorOnly;
+    if (shieldBtn) shieldBtn.hidden = isPastorOnly;
+
+    // Ensure currentView is valid for the active role
+    const allowedViews = isPastorOnly
+      ? ['flock', 'prayers', 'pastor-confessions']
+      : isBoth
+      ? ['today', 'flock', 'prayers', 'confessions', 'journal']
+      : ['today', 'prayers', 'confessions', 'journal'];
+
+    if (!allowedViews.includes(currentView)) {
+      switchView(isPastorOnly ? 'flock' : 'today');
+    }
+  }
+
   // --- Rendering ---
   function renderAll() {
     applyAppearance();
+    applyRoleLayout();
     renderBanners();
     renderNavBadges();
     renderToday();
     renderLibrary();
     renderConfessions();
     renderJournal();
+    renderFlockPage();
+    renderPastorConfessions();
     syncSettingsUI();
     updateCalendarGoalDot();
     const calModal = document.getElementById('calendar-modal');
@@ -759,6 +818,9 @@ import {
       else if (prayer.isBase) badges.push(`<span class="prayer-badge">Base</span>`);
       if (prayer.active === false) badges.push(`<span class="prayer-badge">Paused</span>`);
 
+      const canSendToFlock = getAppRole() !== 'acolyte' && (state.flockLinks || []).length > 0;
+      const isPastorOnly = getAppRole() === 'pastor';
+
       card.innerHTML = `
         <div class="prayer-item-top">
           <div class="prayer-item-title-row">
@@ -775,27 +837,40 @@ import {
             ` : ''}
           </div>
           <div class="prayer-item-buttons">
+            ${canSendToFlock ? '<button class="text-btn" data-action="send-acolyte" type="button">Send to Acolyte</button>' : ''}
             <button class="text-btn" data-action="card" type="button">Card</button>
             <button class="text-btn" data-action="share" type="button">Share</button>
-            <button class="text-btn" data-action="read" type="button">Read now</button>
+            ${!isPastorOnly ? '<button class="text-btn" data-action="read" type="button">Read now</button>' : ''}
             <button class="ghost-btn btn-sm" data-action="edit" type="button">Edit</button>
           </div>
         </div>
       `;
 
+      const sendBtn = card.querySelector('[data-action="send-acolyte"]');
+      if (sendBtn) {
+        sendBtn.addEventListener('click', () => openSendToAcolyteModal({
+          kind: 'prayer',
+          title: prayer.title,
+          tag: prayer.tag || '',
+          body: prayer.body
+        }));
+      }
       card.querySelector('[data-action="card"]').addEventListener('click', () => sharePrayerOrVerseCard(prayer, 'prayer'));
       card.querySelector('[data-action="share"]').addEventListener('click', () => sharePrayerText(prayer));
       card.querySelector('[data-action="edit"]').addEventListener('click', () => openPrayerModal(prayer));
-      card.querySelector('[data-action="read"]').addEventListener('click', () => {
-        const activeList = getActivePrayers();
-        const activeIdx = activeList.findIndex((p) => p.id === prayer.id);
-        if (activeIdx !== -1) {
-          const base = getDeterministicDailyIndex(activeList.length, 0x5f3759df, state.settings.rotation === 'shuffle');
-          todayOffset = activeIdx - base;
-        }
-        switchView('today');
-        renderToday();
-      });
+      const readBtn = card.querySelector('[data-action="read"]');
+      if (readBtn) {
+        readBtn.addEventListener('click', () => {
+          const activeList = getActivePrayers();
+          const activeIdx = activeList.findIndex((p) => p.id === prayer.id);
+          if (activeIdx !== -1) {
+            const base = getDeterministicDailyIndex(activeList.length, 0x5f3759df, state.settings.rotation === 'shuffle');
+            todayOffset = activeIdx - base;
+          }
+          switchView('today');
+          renderToday();
+        });
+      }
 
       const upBtn = card.querySelector('[data-action="up"]');
       if (upBtn) upBtn.addEventListener('click', () => moveItem(state.prayers, realIndex, -1));
@@ -839,6 +914,8 @@ import {
       if (aff.isPlaceholder) badges.push(`<span class="prayer-badge">Placeholder</span>`);
       if (aff.active === false) badges.push(`<span class="prayer-badge">Paused</span>`);
 
+      const canSendToFlock = getAppRole() !== 'acolyte' && (state.flockLinks || []).length > 0;
+
       card.innerHTML = `
         <div class="prayer-item-top">
           <div class="prayer-item-title-row">
@@ -854,12 +931,24 @@ import {
             ` : ''}
           </div>
           <div class="prayer-item-buttons">
+            ${canSendToFlock ? '<button class="text-btn" data-action="send-acolyte" type="button">Send to Acolyte</button>' : ''}
             <button class="text-btn" data-action="card" type="button">Card</button>
             <button class="text-btn" data-action="share" type="button">Share</button>
             <button class="ghost-btn btn-sm" data-action="edit" type="button">Edit</button>
           </div>
         </div>
       `;
+
+      const sendBtn = card.querySelector('[data-action="send-acolyte"]');
+      if (sendBtn) {
+        sendBtn.addEventListener('click', () => openSendToAcolyteModal({
+          kind: 'verse',
+          title: '',
+          tag: aff.tag || 'Verse',
+          body: aff.text,
+          targetReps: aff.targetReps || 5
+        }));
+      }
 
       card.querySelector('[data-action="card"]').addEventListener('click', () => sharePrayerOrVerseCard(aff, 'micro'));
       card.querySelector('[data-action="share"]').addEventListener('click', () => {
@@ -1942,6 +2031,17 @@ import {
   }
 
   function syncSettingsUI() {
+    const role = getAppRole();
+    const roleWrap = document.getElementById('role-select-wrap');
+    const roleLock = document.getElementById('role-acolyte-lock');
+    const roleSelect = document.getElementById('select-role');
+    if (roleWrap && roleLock && roleSelect) {
+      const isAcolyteOnly = role === 'acolyte';
+      roleWrap.hidden = isAcolyteOnly;
+      roleLock.hidden = !isAcolyteOnly;
+      roleSelect.value = role;
+    }
+
     const nameInput = document.getElementById('input-user-name');
     if (nameInput && document.activeElement !== nameInput) {
       nameInput.value = state.settings.userName || '';
@@ -2022,6 +2122,14 @@ import {
       sec.classList.toggle('is-active', sec.id === `view-${viewName}`);
     });
     if (viewName === 'journal') renderJournal();
+    if (viewName === 'flock' || viewName === 'pastor-confessions') {
+      if (flockStatusCache.size === 0 && (state.flockLinks || []).length > 0) {
+        refreshFlockStatuses();
+      } else {
+        renderFlockPage();
+        renderPastorConfessions();
+      }
+    }
     if (viewName === 'prayers') renderLibrary();
     if (viewName === 'confessions') renderConfessions();
     if (viewName === 'today') renderToday();
@@ -4162,10 +4270,20 @@ import {
         }
       } catch {}
 
+      // Auto-upgrade role when claiming an Acolyte invite so Pastor lands straight in Flock
+      if (getAppRole() === 'acolyte') {
+        const hasPersonalActivity = Object.keys(state.checkins || {}).length > 0;
+        state.settings.role = hasPersonalActivity ? 'both' : 'pastor';
+        state.settings.roleChosen = true;
+        state.settings.settingsUpdatedAt = Date.now();
+      }
+
       saveState();
       deviceSync?.push(false);
       closePastorInviteModal();
-      openPastorModal('flock');
+      applyRoleLayout();
+      switchView('flock');
+      refreshFlockStatuses();
       showToast(`${acolyteAlias} added to My Flock.`);
     } catch {
       showToast('Could not claim invite. Check your connection.');
@@ -4224,6 +4342,8 @@ import {
     if (modal && !modal.hidden) {
       renderFlockList();
     }
+    renderFlockPage();
+    renderPastorConfessions();
   }
 
   function removeFlockMember(channelId) {
@@ -4438,9 +4558,198 @@ import {
     const empty = document.getElementById('flock-empty');
     const countBadge = document.getElementById('flock-member-count');
     if (!list || !empty) return;
-
     const flock = state.flockLinks || [];
     if (countBadge) countBadge.textContent = flock.length > 0 ? `(${flock.length})` : '';
+    renderFlockCardsInto(list, empty);
+  }
+
+  function renderFlockPage() {
+    const greetEl = document.getElementById('pastor-greeting');
+    const dateEl = document.getElementById('pastor-date');
+    const bannerEl = document.getElementById('flock-summary-banner');
+    const summaryText = document.getElementById('flock-summary-text');
+    const list = document.getElementById('flock-page-list');
+    const empty = document.getElementById('flock-page-empty');
+    if (!list || !empty) return;
+
+    if (greetEl) {
+      greetEl.textContent = getPastorGreeting({
+        date: new Date(),
+        dayNumber: getLocalDayNumber(),
+        name: getDisplayUserName()
+      });
+    }
+    if (dateEl) dateEl.textContent = formatFullDate();
+
+    const flock = state.flockLinks || [];
+    if (bannerEl && summaryText) {
+      if (flock.length === 0) {
+        bannerEl.hidden = true;
+      } else {
+        let prayedCount = 0;
+        let confsNeeding = 0;
+        flock.forEach((f) => {
+          const s = flockStatusCache.get(f.channelId)?.status;
+          if (!s) return;
+          if (s.prayedToday) prayedCount++;
+          (s.confessions || []).forEach((c) => {
+            if (!c.penance && c.status !== 'resolved') confsNeeding++;
+          });
+        });
+        const parts = [
+          `${flock.length} Acolyte${flock.length === 1 ? '' : 's'}`,
+          `${prayedCount} Prayed Today`
+        ];
+        if (confsNeeding > 0) {
+          parts.push(`${confsNeeding} Confession${confsNeeding === 1 ? '' : 's'} Needing Penance`);
+        }
+        summaryText.textContent = parts.join(' · ');
+        bannerEl.hidden = false;
+      }
+    }
+
+    renderFlockCardsInto(list, empty);
+  }
+
+  function renderPastorConfessions() {
+    const listEl = document.getElementById('pastor-confessions-list');
+    const badgeEl = document.getElementById('nav-pastor-conf-badge');
+    if (!listEl) return;
+
+    document.querySelectorAll('#pastor-conf-filter .filter-pill').forEach((pill) => {
+      pill.classList.toggle('is-active', pill.dataset.pconfFilter === pastorConfFilter);
+    });
+
+    const all = [];
+    (state.flockLinks || []).forEach((f) => {
+      const s = flockStatusCache.get(f.channelId)?.status;
+      if (!s || !Array.isArray(s.confessions)) return;
+      s.confessions.forEach((c) => {
+        all.push({
+          channelId: f.channelId,
+          acolyteAlias: f.acolyteAlias,
+          conf: c
+        });
+      });
+    });
+
+    const needsCount = all.filter((x) => !x.conf.penance && x.conf.status !== 'resolved').length;
+    if (badgeEl) {
+      badgeEl.hidden = needsCount === 0;
+      badgeEl.textContent = String(needsCount);
+    }
+
+    const filtered = all
+      .filter(({ conf }) => {
+        if (pastorConfFilter === 'needs') return !conf.penance && conf.status !== 'resolved';
+        if (pastorConfFilter === 'pending') return Boolean(conf.penance) && !conf.penanceDone;
+        if (pastorConfFilter === 'done') return Boolean(conf.penanceDone || conf.status === 'resolved');
+        return true;
+      })
+      .sort((a, b) => (b.conf.createdAt || 0) - (a.conf.createdAt || 0));
+
+    listEl.innerHTML = '';
+    if (filtered.length === 0) {
+      listEl.innerHTML = `
+        <div class="empty-card">
+          <h2>${all.length === 0 ? 'No shared confessions yet' : 'Nothing in this view'}</h2>
+          <p>${all.length === 0 ? 'Confessions your Acolytes choose to share with you will appear here.' : 'Switch filters above to see other shared confessions.'}</p>
+        </div>
+      `;
+      return;
+    }
+
+    filtered.forEach(({ channelId, acolyteAlias, conf }) => {
+      const card = document.createElement('article');
+      card.className = 'confession-item';
+      const statusBadge = conf.penanceDone || conf.status === 'resolved'
+        ? '<span class="prayer-badge is-resolved">Completed ✓</span>'
+        : conf.penance
+        ? '<span class="prayer-badge is-confessed">Penance Pending</span>'
+        : '<span class="prayer-badge is-carried">Needs Penance</span>';
+
+      card.innerHTML = `
+        <div class="prayer-item-top">
+          <div class="prayer-item-title-row">
+            <span class="assigned-pill">${escapeHtml(acolyteAlias)}</span>
+            <span class="prayer-badge is-tag">${escapeHtml(conf.category || 'Confession')}</span>
+            ${statusBadge}
+          </div>
+          <span class="confession-time">${escapeHtml(formatTimestamp(conf.createdAt))}</span>
+        </div>
+        <p class="prayer-item-preview">${escapeHtml(conf.body)}</p>
+        ${conf.penance ? `<p class="setting-desc" style="margin: 0;"><strong>Penance:</strong> ${escapeHtml(conf.penance)} (${conf.penanceDone ? 'Done ✓' : 'Pending'})</p>` : ''}
+        <div class="prayer-item-actions">
+          <span></span>
+          <button class="ghost-btn btn-sm" data-action="assign-p" type="button">${conf.penance ? 'Update Penance' : 'Assign Penance'}</button>
+        </div>
+      `;
+      card.querySelector('[data-action="assign-p"]').addEventListener('click', () => {
+        openAssignAcolyteModal(channelId, 'penance', conf);
+      });
+      listEl.appendChild(card);
+    });
+  }
+
+  function openSendToAcolyteModal(item) {
+    pendingSendLibraryItem = item;
+    const modal = document.getElementById('send-to-acolyte-modal');
+    const preview = document.getElementById('send-acolyte-preview');
+    const list = document.getElementById('send-acolyte-list');
+    if (!modal || !preview || !list) return;
+
+    preview.textContent = item.kind === 'prayer'
+      ? `Send prayer “${item.title}” to:`
+      : `Send verse “${item.body.slice(0, 70)}${item.body.length > 70 ? '…' : ''}” to:`;
+
+    list.innerHTML = '';
+    (state.flockLinks || []).forEach((f) => {
+      const row = document.createElement('div');
+      row.className = 'send-acolyte-row';
+      row.innerHTML = `
+        <strong>${escapeHtml(f.acolyteAlias)}</strong>
+        <button class="primary-btn btn-sm" type="button">Send</button>
+      `;
+      const btn = row.querySelector('button');
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        btn.textContent = 'Sending...';
+        try {
+          const payload = {
+            kind: item.kind,
+            title: item.title || '',
+            tag: item.tag || '',
+            body: item.body,
+            targetReps: item.targetReps || 5,
+            confessionId: '',
+            assignedBy: f.myPastorName || getDisplayUserName() || 'Pastor',
+            sentAt: Date.now()
+          };
+          const enc = await encryptWithKey(payload, f.key);
+          const res = await fetch(`${SHARE_API_URL}/channel/${f.channelId}/inbox`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Channel-Token': f.pastorToken
+            },
+            body: JSON.stringify(enc)
+          });
+          if (!res.ok) throw new Error('Send failed');
+          btn.textContent = 'Sent ✓';
+          showToast(`Sent to ${f.acolyteAlias}.`);
+        } catch {
+          btn.disabled = false;
+          btn.textContent = 'Retry';
+          showToast('Could not send — check connection.');
+        }
+      });
+      list.appendChild(row);
+    });
+    modal.hidden = false;
+  }
+
+  function renderFlockCardsInto(list, empty) {
+    const flock = state.flockLinks || [];
     empty.hidden = flock.length > 0;
     list.innerHTML = '';
 
@@ -4616,6 +4925,7 @@ import {
         if (expandedFlockIds.has(f.channelId)) expandedFlockIds.delete(f.channelId);
         else expandedFlockIds.add(f.channelId);
         renderFlockList();
+        renderFlockPage();
       });
 
       card.querySelectorAll('[data-flock-day]').forEach((dayBtn) => {
@@ -4625,6 +4935,7 @@ import {
           selectedFlockDayMap.set(f.channelId, k);
           expandedFlockIds.add(f.channelId);
           renderFlockList();
+          renderFlockPage();
         });
       });
 
@@ -5119,11 +5430,71 @@ import {
     document.getElementById('btn-close-settings').addEventListener('click', () => { settingsModal.hidden = true; });
     settingsModal.addEventListener('click', (e) => { if (e.target.id === 'settings-modal') settingsModal.hidden = true; });
 
+    // Role onboarding (one-time on fresh installs)
+    document.querySelectorAll('[data-pick-role]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const picked = btn.dataset.pickRole;
+        state.settings.role = ['acolyte', 'pastor', 'both'].includes(picked) ? picked : 'acolyte';
+        state.settings.roleChosen = true;
+        state.settings.settingsUpdatedAt = Date.now();
+        saveState();
+        document.getElementById('role-onboarding-modal').hidden = true;
+        applyRoleLayout();
+        renderAll();
+        if (state.settings.role === 'pastor') {
+          switchView('flock');
+        }
+      });
+    });
+
+    // Settings Role switcher (guarded unlock for Acolytes)
+    document.getElementById('select-role')?.addEventListener('change', (e) => {
+      const nextRole = e.target.value;
+      state.settings.role = ['acolyte', 'pastor', 'both'].includes(nextRole) ? nextRole : 'acolyte';
+      state.settings.roleChosen = true;
+      state.settings.settingsUpdatedAt = Date.now();
+      saveState();
+      applyRoleLayout();
+      renderAll();
+      showToast(`Role switched to ${state.settings.role === 'both' ? 'Both' : state.settings.role === 'pastor' ? 'Pastor' : 'Acolyte'}.`);
+    });
+
+    document.getElementById('btn-unlock-pastor-role')?.addEventListener('click', () => {
+      if (confirm('Pastor Mode is meant for those overseeing a Flock. Are you authorized to enable Pastor Mode?')) {
+        state.settings.role = 'both';
+        state.settings.roleChosen = true;
+        state.settings.settingsUpdatedAt = Date.now();
+        saveState();
+        applyRoleLayout();
+        renderAll();
+        showToast('Pastor Mode unlocked. You can choose Pastor or Both in Settings.');
+      }
+    });
+
+    // Full-page Flock & Pastor Confessions controls
+    document.getElementById('btn-refresh-flock-page')?.addEventListener('click', () => refreshFlockStatuses());
+    document.getElementById('btn-refresh-pastor-confs')?.addEventListener('click', () => refreshFlockStatuses());
+    document.querySelectorAll('#pastor-conf-filter .filter-pill').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        pastorConfFilter = pill.dataset.pconfFilter;
+        renderPastorConfessions();
+      });
+    });
+
+    // Send Saved Prayer/Verse to Acolyte modal
+    document.getElementById('btn-close-send-acolyte')?.addEventListener('click', () => {
+      document.getElementById('send-to-acolyte-modal').hidden = true;
+    });
+    document.getElementById('send-to-acolyte-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'send-to-acolyte-modal') e.target.hidden = true;
+    });
+
     document.getElementById('input-user-name').addEventListener('input', (e) => {
       state.settings.userName = e.target.value.slice(0, 40);
       state.settings.settingsUpdatedAt = Date.now();
       saveState();
       renderToday();
+      renderFlockPage();
     });
     document.getElementById('select-usage-goal').addEventListener('change', (e) => {
       const mins = Math.max(1, parseInt(e.target.value, 10) || 5);
@@ -5330,6 +5701,8 @@ import {
           closeConfessionReviewModal();
         } else if (!document.getElementById('penance-received-modal').hidden) {
           closePenanceReceivedModal();
+        } else if (!document.getElementById('send-to-acolyte-modal').hidden) {
+          document.getElementById('send-to-acolyte-modal').hidden = true;
         } else if (!document.getElementById('assign-acolyte-modal').hidden) {
           document.getElementById('assign-acolyte-modal').hidden = true;
         } else if (!document.getElementById('pastor-invite-modal').hidden) {
@@ -5391,6 +5764,8 @@ import {
 
   if (state.settings.pinHash && !sessionUnlocked) {
     openPinOverlay('unlock');
+  } else if (!state.settings.roleChosen && !pendingPastorInvite) {
+    document.getElementById('role-onboarding-modal').hidden = false;
   }
 
   if ('serviceWorker' in navigator) {

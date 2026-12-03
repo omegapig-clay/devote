@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=87" />
+  <link rel="stylesheet" href="./styles.css?v=88" />
 </head>
 <body>
   <div class="app-shell">
@@ -26,11 +26,16 @@
       </div>
 
       <nav class="nav-tabs" aria-label="Main navigation">
-        <button class="nav-tab is-active" data-view="today" type="button">Today</button>
+        <button class="nav-tab is-active" data-view="today" id="nav-tab-today" type="button">Today</button>
+        <button class="nav-tab" data-view="flock" id="nav-tab-flock" type="button" hidden>Flock</button>
         <button class="nav-tab" data-view="prayers" id="nav-tab-prayers" type="button">Prayers</button>
-        <button class="nav-tab" data-view="confessions" type="button">
+        <button class="nav-tab" data-view="confessions" id="nav-tab-confessions" type="button">
           <span id="nav-tab-confessions-label">Confessions</span>
           <span class="nav-badge" id="nav-confessions-badge" hidden>0</span>
+        </button>
+        <button class="nav-tab" data-view="pastor-confessions" id="nav-tab-pastor-confessions" type="button" hidden>
+          <span>Confessions</span>
+          <span class="nav-badge" id="nav-pastor-conf-badge" hidden>0</span>
         </button>
         <button class="nav-tab" data-view="journal" id="nav-tab-journal" type="button">Reflections</button>
       </nav>
@@ -300,6 +305,47 @@
 
         <div class="journal-list" id="journal-list"></div>
       </section>
+
+      <!-- VIEW: PASTOR FLOCK DASHBOARD (Full-page view for Pastor & Both roles) -->
+      <section class="view" id="view-flock" aria-label="My Flock">
+        <div class="today-header">
+          <div>
+            <p class="today-greeting" id="pastor-greeting">Good evening.</p>
+            <p class="today-date" id="pastor-date"></p>
+          </div>
+          <button class="ghost-btn btn-sm" id="btn-refresh-flock-page" type="button">Refresh</button>
+        </div>
+
+        <div class="flock-summary-banner" id="flock-summary-banner" hidden>
+          <span id="flock-summary-text"></span>
+        </div>
+
+        <div id="flock-page-list" class="pastor-stack"></div>
+        <div id="flock-page-empty" class="empty-card" hidden>
+          <h2>No Acolytes in your Flock yet</h2>
+          <p>When an Acolyte sends you their one-time invite link, open it to add them here and oversee their devotion.</p>
+        </div>
+      </section>
+
+      <!-- VIEW: PASTOR UNIFIED CONFESSIONS FEED (Pastor Mode) -->
+      <section class="view" id="view-pastor-confessions" aria-label="Flock Confessions">
+        <div class="section-header">
+          <div>
+            <h1 class="section-title">Flock Confessions</h1>
+            <p class="section-subtitle">Shared confessions and penance progress across your Acolytes.</p>
+          </div>
+          <button class="ghost-btn btn-sm" id="btn-refresh-pastor-confs" type="button">Refresh</button>
+        </div>
+
+        <div class="tag-filter" id="pastor-conf-filter" role="group" aria-label="Filter Flock confessions">
+          <button class="filter-pill is-active" data-pconf-filter="needs" type="button">Needs Penance</button>
+          <button class="filter-pill" data-pconf-filter="pending" type="button">Penance Pending</button>
+          <button class="filter-pill" data-pconf-filter="done" type="button">Completed</button>
+          <button class="filter-pill" data-pconf-filter="all" type="button">All</button>
+        </div>
+
+        <div id="pastor-confessions-list" class="pastor-stack"></div>
+      </section>
     </main>
 
     <!-- Credits Footer -->
@@ -487,6 +533,24 @@
       <div class="settings-body">
         <!-- Personalization -->
         <div class="settings-group-title">Personalization</div>
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Role</div>
+            <div class="setting-desc" id="role-setting-desc">Choose your workspace layout (Acolyte, Pastor, or Both).</div>
+          </div>
+          <div id="role-select-wrap">
+            <select id="select-role" class="select-input">
+              <option value="acolyte">Acolyte</option>
+              <option value="pastor">Pastor</option>
+              <option value="both">Both (Acolyte &amp; Pastor)</option>
+            </select>
+          </div>
+          <div id="role-acolyte-lock" class="role-acolyte-lock" hidden>
+            <span class="prayer-badge is-tag">Acolyte</span>
+            <button class="ghost-btn btn-sm" id="btn-unlock-pastor-role" type="button">Unlock Pastor Mode</button>
+          </div>
+        </div>
+
         <div class="setting-row">
           <div>
             <div class="setting-label">Display Name</div>
@@ -692,7 +756,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=28" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">Devote v3.2</div>
+              <div class="setting-label">Devote v3.3</div>
               <div class="setting-desc">Personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -903,7 +967,7 @@
   <div class="modal-backdrop" id="pastor-modal" hidden aria-modal="true" role="dialog" aria-labelledby="pastor-modal-heading">
     <div class="modal-card modal-card-wide pastor-modal-card">
       <div class="modal-header">
-        <h2 id="pastor-modal-heading">Pastor Link</h2>
+        <h2 id="pastor-modal-heading">Pastors</h2>
         <button class="icon-btn icon-btn-sm" id="btn-close-pastor" type="button" aria-label="Close">✕</button>
       </div>
 
@@ -1137,13 +1201,53 @@
     </div>
   </div>
 
+  <!-- ONE-TIME FIRST-BOOT ROLE PICKER MODAL -->
+  <div class="modal-backdrop" id="role-onboarding-modal" hidden aria-modal="true" role="dialog" aria-labelledby="role-onboarding-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="role-onboarding-title">Welcome to Devote</h2>
+      </div>
+      <div class="role-onboarding-body">
+        <p class="setting-desc">How will you be using Devote? You can always adjust this later in Settings.</p>
+        <div class="role-choice-grid">
+          <button class="role-choice-card" data-pick-role="acolyte" type="button">
+            <strong>Acolyte</strong>
+            <span>Personal daily prayers, verses, Service, confessions, and reflection.</span>
+          </button>
+          <button class="role-choice-card" data-pick-role="pastor" type="button">
+            <strong>Pastor</strong>
+            <span>Oversee your Flock, review shared confessions, and assign prayers, verses, or penance.</span>
+          </button>
+          <button class="role-choice-card" data-pick-role="both" type="button">
+            <strong>Both (Acolyte &amp; Pastor)</strong>
+            <span>Full Acolyte sanctuary plus Flock oversight.</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SEND SAVED PRAYER / VERSE TO ACOLYTE MODAL -->
+  <div class="modal-backdrop" id="send-to-acolyte-modal" hidden aria-modal="true" role="dialog" aria-labelledby="send-acolyte-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="send-acolyte-heading">Send to Acolyte</h2>
+        <button class="icon-btn icon-btn-sm" id="btn-close-send-acolyte" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="role-onboarding-body">
+        <p class="setting-desc" id="send-acolyte-preview"></p>
+        <div id="send-acolyte-list" class="pastor-stack"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- AUTO-BLANK PRIVACY CURTAIN (shown when app/tab loses focus) -->
   <div class="privacy-curtain" id="privacy-curtain" hidden aria-hidden="true"></div>
 
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=87"></script>
-  <script type="module" src="./app.js?v=87"></script>
+  <script src="./base-content.js?v=88"></script>
+  <script type="module" src="./app.js?v=88"></script>
 </body>
 </html>

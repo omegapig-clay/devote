@@ -153,6 +153,34 @@ const SERVICE_TOASTS = [
   'Daily Service sealed. Well done.'
 ];
 
+const PASTOR_MORNING_GREETINGS = [
+  'Good morning. Your Flock is ready whenever you wish to check in.',
+  'A quiet morning to look in on your Flock.',
+  'Good morning. Everything in your Flock is waiting in order.',
+  'Morning. Check in on your Acolytes whenever it suits you.'
+];
+
+const PASTOR_AFTERNOON_GREETINGS = [
+  'Good afternoon. Your Flock is here whenever you care to review.',
+  'Steady afternoon. Check in on today’s devotion at your leisure.',
+  'Good afternoon. All shared updates are ready below.',
+  'Afternoon. Review your Flock whenever you have a moment.'
+];
+
+const PASTOR_EVENING_GREETINGS = [
+  'Good evening. Review today’s devotion at your leisure.',
+  'Quiet evening. Your Flock’s progress is ready below.',
+  'Good evening. Everything shared today is waiting for your eyes.',
+  'Evening. Take a calm look at how your Flock held the day.'
+];
+
+const PASTOR_NIGHT_GREETINGS = [
+  'Quiet night. Everything here will wait for morning.',
+  'All is quiet tonight. Review what you wish, then rest well.',
+  'Late watch. Your Flock’s updates are waiting whenever you need them.',
+  'All is calm tonight. Everything stays in order until tomorrow.'
+];
+
 function pick(arr, seed) {
   const idx = ((seed % arr.length) + arr.length) % arr.length;
   return arr[idx];
@@ -177,6 +205,16 @@ export function getDailyGreeting({ date = new Date(), dayNumber = 0, name = '', 
     h >= 12 && h < 17 ? AFTERNOON_GREETINGS :
     h >= 17 && h < 22 ? EVENING_GREETINGS :
     NIGHT_GREETINGS;
+  return weaveName(pick(bucket, dayNumber), name);
+}
+
+export function getPastorGreeting({ date = new Date(), dayNumber = 0, name = '' }) {
+  const h = date.getHours();
+  const bucket =
+    h >= 5 && h < 12 ? PASTOR_MORNING_GREETINGS :
+    h >= 12 && h < 17 ? PASTOR_AFTERNOON_GREETINGS :
+    h >= 17 && h < 22 ? PASTOR_EVENING_GREETINGS :
+    PASTOR_NIGHT_GREETINGS;
   return weaveName(pick(bucket, dayNumber), name);
 }
 
