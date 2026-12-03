@@ -565,10 +565,10 @@
       document.getElementById('quiet-body').textContent = displayPublic(prayer.body);
     }
 
-    // Check-in button state
+    // Check-in button state (per-prayer so multiple prayers can be marked read each day)
     const todayKey = getTodayKey();
     const todayEntry = state.checkins[todayKey];
-    const isDone = Boolean(todayEntry?.checked);
+    const isDone = prayer ? isPrayerReadInEntry(todayEntry, prayer) : Boolean(todayEntry?.checked);
     updateCheckinButton(document.getElementById('btn-checkin'), isDone);
     updateCheckinButton(document.getElementById('btn-quiet-checkin'), isDone);
 
@@ -1792,29 +1792,56 @@
     if (viewName === 'today') renderToday();
   }
 
+  function getTodayPrayersReadIds(entry) {
+    if (!entry) return [];
+    if (Array.isArray(entry.prayersReadIds)) return entry.prayersReadIds;
+    if (entry.checked && entry.prayerId) return [entry.prayerId];
+    return [];
+  }
+
+  function isPrayerReadInEntry(entry, prayer) {
+    if (!entry || !prayer) return false;
+    const ids = getTodayPrayersReadIds(entry);
+    if (ids.includes(prayer.id)) return true;
+    if (Array.isArray(entry.prayersRead) && prayer.title && entry.prayersRead.includes(prayer.title)) return true;
+    return false;
+  }
+
   function toggleTodayCheckin() {
     const todayKey = getTodayKey();
     const { prayer } = getDisplayedTodayPrayer();
     const prev = state.checkins[todayKey] || {};
-    const nextChecked = !prev.checked;
 
+    let ids = [...getTodayPrayersReadIds(prev)];
+    let titles = Array.isArray(prev.prayersRead)
+      ? [...prev.prayersRead]
+      : (prev.checked && prev.prayerTitle ? [prev.prayerTitle] : []);
+
+    if (prayer) {
+      const alreadyRead = isPrayerReadInEntry(prev, prayer);
+      if (alreadyRead) {
+        ids = ids.filter((id) => id !== prayer.id);
+        if (prayer.title) titles = titles.filter((t) => t !== prayer.title);
+      } else {
+        if (!ids.includes(prayer.id)) ids.push(prayer.id);
+        if (prayer.title && !titles.includes(prayer.title)) titles.push(prayer.title);
+      }
+    }
+
+    const anyChecked = ids.length > 0 || titles.length > 0;
     state.checkins[todayKey] = {
       ...prev,
-      checked: nextChecked,
-      prayerId: prayer?.id || prev.prayerId || null,
-      prayerTitle: prayer?.title || prev.prayerTitle || '',
-      prayersRead: (() => {
-        const list = Array.isArray(prev.prayersRead) ? [...prev.prayersRead] : [];
-        if (nextChecked && prayer?.title && !list.includes(prayer.title)) {
-          list.push(prayer.title);
-        }
-        return list;
-      })(),
+      checked: anyChecked,
+      prayerId: prayer?.id || ids[ids.length - 1] || null,
+      prayerTitle: titles[titles.length - 1] || '',
+      prayersReadIds: ids,
+      prayersRead: titles,
       updatedAt: Date.now()
     };
 
     saveState();
     renderToday();
+    renderJournal();
     schedulePastorSync();
   }
 
@@ -3610,6 +3637,18 @@
     const goalSec = getDailyUsageGoalSeconds();
     const { count: daysMetMonth, daysInMonth } = getMonthUsageMetCount();
 
+    const weekUsage = [];
+    const nowDate = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const dt = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - i);
+      const k = getTodayKey(dt);
+      const sec = getUsageSecondsForKey(k);
+      weekUsage.push({
+        label: dt.toLocaleDateString(undefined, { weekday: 'narrow' }),
+        state: sec >= goalSec ? 'goal' : (sec > 0 ? 'partial' : 'none')
+      });
+    }
+
     const sharedConfessions = (state.confessions || [])
       .filter((c) => Array.isArray(c.sharedPastorIds) && c.sharedPastorIds.includes(link.channelId))
       .slice(-8)
@@ -3636,6 +3675,7 @@
       usageStreak: getUsageStreak(),
       daysMetMonth,
       daysInMonth,
+      weekUsage,
       reflection: link.shareReflections !== false ? String(checkin.note || '').slice(0, 800) : null,
       confessions: sharedConfessions,
       syncedAt: Date.now()
@@ -4220,6 +4260,7 @@
 
       let syncText = 'Tap Refresh';
       let pillsHtml = '';
+      let weekStripHtml = '';
       let detailsHtml = '';
 
       if (!entry || entry.loading) {
@@ -4254,6 +4295,19 @@
             <span class="flock-pill-dot"></span>${escapeHtml(calText)}
           </span>
         `;
+
+        if (Array.isArray(s.weekUsage) && s.weekUsage.length > 0) {
+          weekStripHtml = `
+            <div class="flock-week-strip" aria-label="Last 7 days usage">
+              <span class="flock-week-label">7d</span>
+              ${s.weekUsage.map((d) => {
+                const cls = d.state === 'goal' ? 'is-goal' : (d.state === 'partial' ? 'is-partial' : '');
+                const tip = d.state === 'goal' ? '5m+ goal met' : (d.state === 'partial' ? 'Under 5m' : 'No time logged');
+                return `<span class="flock-week-day ${cls}" title="${tip}">${escapeHtml(d.label || '')}</span>`;
+              }).join('')}
+            </div>
+          `;
+        }
 
         const prayersHtml = Array.isArray(s.prayersRead) && s.prayersRead.length > 0
           ? `<ul class="flock-prayers-list">${s.prayersRead.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>`
@@ -4312,6 +4366,7 @@
             </span>
           </div>
           <div class="flock-pills-row">${pillsHtml}</div>
+          ${weekStripHtml}
         </button>
         <div class="flock-card-details" ${isExpanded ? '' : 'hidden'}>
           ${detailsHtml}
