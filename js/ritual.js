@@ -129,8 +129,8 @@ export function createRitualController(ctx) {
     }
 
     if (step === 3) {
-      document.getElementById('ritual-prompt-text').textContent = EXAMINATION_PROMPTS[promptIdx % EXAMINATION_PROMPTS.length];
       const input = document.getElementById('ritual-reflection-input');
+      input.placeholder = EXAMINATION_PROMPTS[promptIdx % EXAMINATION_PROMPTS.length];
       input.value = ctx.getTodayReflection() || '';
     }
 
@@ -282,7 +282,8 @@ export function createRitualController(ctx) {
     });
     document.getElementById('btn-ritual-shuffle-prompt')?.addEventListener('click', () => {
       promptIdx = (promptIdx + 1) % EXAMINATION_PROMPTS.length;
-      document.getElementById('ritual-prompt-text').textContent = EXAMINATION_PROMPTS[promptIdx];
+      const input = document.getElementById('ritual-reflection-input');
+      if (input) input.placeholder = EXAMINATION_PROMPTS[promptIdx];
     });
     document.getElementById('ritual-reflection-input')?.addEventListener('input', (e) => {
       ctx.saveReflection(e.target.value);
