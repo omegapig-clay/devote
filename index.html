@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=90" />
+  <link rel="stylesheet" href="./styles.css?v=91" />
 </head>
 <body>
   <div class="app-shell">
@@ -760,7 +760,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=28" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">Devote v3.3.2</div>
+              <div class="setting-label">Devote v3.4</div>
               <div class="setting-desc">Personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -769,8 +769,11 @@
             <div><span class="credit-role">Main influence</span> <strong>Pastor Jay</strong></div>
           </div>
           <div class="about-actions">
-            <button class="ghost-btn btn-sm" id="btn-force-refresh" type="button">Force Refresh App</button>
-            <span class="setting-desc">Clears cached app files without deleting your prayers or confessions.</span>
+            <div class="about-btn-row">
+              <button class="ghost-btn btn-sm" id="btn-open-guide" type="button">How Devote Works</button>
+              <button class="ghost-btn btn-sm" id="btn-force-refresh" type="button">Force Refresh App</button>
+            </div>
+            <span class="setting-desc">Read the quick tour or full guide anytime, or clear cached app files without deleting your data.</span>
           </div>
         </div>
       </div>
@@ -1282,7 +1285,7 @@
       <div class="modal-header">
         <h2 id="role-onboarding-title">Welcome to Devote</h2>
       </div>
-      <div class="role-onboarding-body">
+      <div class="role-onboarding-body" id="role-onboarding-pick-step">
         <p class="setting-desc">How will you be using Devote? You can always adjust this later in Settings.</p>
         <div class="role-choice-grid">
           <button class="role-choice-card" data-pick-role="acolyte" type="button">
@@ -1297,6 +1300,55 @@
             <strong>Both (Acolyte &amp; Pastor)</strong>
             <span>Full Acolyte sanctuary plus Flock oversight.</span>
           </button>
+        </div>
+      </div>
+      <div class="role-onboarding-body" id="role-onboarding-tour-step" hidden>
+        <p class="setting-desc">You're all set. Would you like a 30-second tour of how Devote works? You can also open the guide anytime in Settings.</p>
+        <div class="modal-actions">
+          <div class="modal-actions-right">
+            <button class="ghost-btn" id="btn-onboarding-skip-tour" type="button">Start Right Away</button>
+            <button class="primary-btn" id="btn-onboarding-start-tour" type="button">Take a Quick Tour</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HOW DEVOTE WORKS (QUICK TOUR + FULL GUIDE) MODAL -->
+  <div class="modal-backdrop" id="guide-modal" hidden aria-modal="true" role="dialog" aria-labelledby="guide-modal-heading">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <h2 id="guide-modal-heading">How Devote Works</h2>
+        <button class="icon-btn icon-btn-sm" id="btn-close-guide" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="guide-modal-body">
+        <div class="pastor-subtabs" role="tablist" aria-label="Guide sections">
+          <button class="sub-tab is-active" id="guide-tab-tour" type="button" role="tab" aria-selected="true">Quick Tour</button>
+          <button class="sub-tab" id="guide-tab-full" type="button" role="tab" aria-selected="false">Full Guide</button>
+        </div>
+
+        <!-- PANEL: QUICK TOUR -->
+        <div id="guide-panel-tour" class="guide-panel">
+          <div class="guide-tour-card">
+            <div class="guide-tour-meta">
+              <span class="guide-tour-eyebrow" id="guide-tour-eyebrow">Step 1 of 4</span>
+              <span class="prayer-badge" id="guide-role-pill">Acolyte Mode</span>
+            </div>
+            <h3 class="guide-tour-title" id="guide-tour-title"></h3>
+            <p class="guide-tour-body" id="guide-tour-body"></p>
+          </div>
+          <div class="guide-tour-footer">
+            <div class="guide-step-dots" id="guide-step-dots" aria-hidden="true"></div>
+            <div class="guide-tour-actions">
+              <button class="ghost-btn btn-sm" id="btn-guide-prev" type="button" hidden>Back</button>
+              <button class="primary-btn btn-sm" id="btn-guide-next" type="button">Next</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL: FULL GUIDE -->
+        <div id="guide-panel-full" class="guide-panel" hidden>
+          <div id="guide-accordion" class="guide-accordion"></div>
         </div>
       </div>
     </div>
@@ -1322,7 +1374,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=90"></script>
-  <script type="module" src="./app.js?v=90"></script>
+  <script src="./base-content.js?v=91"></script>
+  <script type="module" src="./app.js?v=91"></script>
 </body>
 </html>

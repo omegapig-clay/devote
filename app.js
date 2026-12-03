@@ -10,22 +10,23 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=90';
+} from './js/crypto.js?v=91';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=90';
-import { createRitualController } from './js/ritual.js?v=90';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=90';
-import { renderQrToCanvas } from './js/qr.js?v=90';
+} from './js/reminders.js?v=91';
+import { createRitualController } from './js/ritual.js?v=91';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=91';
+import { renderQrToCanvas } from './js/qr.js?v=91';
+import { createGuideController } from './js/guide.js?v=91';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=90';
+} from './js/voice.js?v=91';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -5693,6 +5694,13 @@ import {
     document.getElementById('btn-close-settings').addEventListener('click', () => { settingsModal.hidden = true; });
     settingsModal.addEventListener('click', (e) => { if (e.target.id === 'settings-modal') settingsModal.hidden = true; });
 
+    // In-app Guide & Quick Tour
+    const guideController = createGuideController({ getRole: getAppRole });
+    document.getElementById('btn-open-guide')?.addEventListener('click', () => {
+      settingsModal.hidden = true;
+      guideController.open('full');
+    });
+
     // Role onboarding (one-time on fresh installs)
     document.querySelectorAll('[data-pick-role]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -5701,13 +5709,30 @@ import {
         state.settings.roleChosen = true;
         state.settings.settingsUpdatedAt = Date.now();
         saveState();
-        document.getElementById('role-onboarding-modal').hidden = true;
         applyRoleLayout();
         renderAll();
         if (state.settings.role === 'pastor') {
           switchView('flock');
         }
+        const pickStep = document.getElementById('role-onboarding-pick-step');
+        const tourStep = document.getElementById('role-onboarding-tour-step');
+        const heading = document.getElementById('role-onboarding-title');
+        if (pickStep && tourStep) {
+          pickStep.hidden = true;
+          tourStep.hidden = false;
+          if (heading) heading.textContent = "You're all set";
+        } else {
+          document.getElementById('role-onboarding-modal').hidden = true;
+        }
       });
+    });
+
+    document.getElementById('btn-onboarding-start-tour')?.addEventListener('click', () => {
+      document.getElementById('role-onboarding-modal').hidden = true;
+      guideController.open('tour');
+    });
+    document.getElementById('btn-onboarding-skip-tour')?.addEventListener('click', () => {
+      document.getElementById('role-onboarding-modal').hidden = true;
     });
 
     // Settings Role switcher (guarded unlock for Acolytes)
@@ -5976,6 +6001,8 @@ import {
           closePastorInviteModal();
         } else if (!document.getElementById('pastor-modal').hidden) {
           closePastorModal();
+        } else if (!document.getElementById('guide-modal').hidden) {
+          document.getElementById('guide-modal').hidden = true;
         } else if (!document.getElementById('calendar-modal').hidden) {
           document.getElementById('calendar-modal').hidden = true;
         } else if (!settingsModal.hidden) {
