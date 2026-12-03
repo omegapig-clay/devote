@@ -10,21 +10,21 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=84';
+} from './js/crypto.js?v=85';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=84';
-import { createRitualController } from './js/ritual.js?v=84';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=84';
-import { renderQrToCanvas } from './js/qr.js?v=84';
+} from './js/reminders.js?v=85';
+import { createRitualController } from './js/ritual.js?v=85';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=85';
+import { renderQrToCanvas } from './js/qr.js?v=85';
 import {
   getDailyGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=84';
+} from './js/voice.js?v=85';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -4032,6 +4032,7 @@ import {
       saveState();
       await syncPastorChannel(newLink);
       saveState();
+      deviceSync?.push(false);
 
       const aliasB64 = bytesToBase64Url(new TextEncoder().encode(myAlias.slice(0, 40)));
       const inviteUrl = `${getCleanAppUrl()}#pl=${channelId}.${inviteCode}.${key}.${aliasB64}`;
@@ -4145,6 +4146,7 @@ import {
       } catch {}
 
       saveState();
+      deviceSync?.push(false);
       closePastorInviteModal();
       openPastorModal('flock');
       showToast(`${acolyteAlias} added to My Flock.`);
@@ -5322,6 +5324,14 @@ import {
     window.addEventListener('hashchange', () => {
       checkIncomingSharedPrayer();
       renderBanners();
+    });
+
+    // Keep multiple open tabs in sync so one tab never clobbers another tab's changes
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY && e.newValue && !isResettingData) {
+        state = loadAndSyncState();
+        renderAll();
+      }
     });
   }
 
