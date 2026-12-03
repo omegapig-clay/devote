@@ -10,15 +10,15 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=74';
+} from './js/crypto.js?v=75';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=74';
-import { createRitualController } from './js/ritual.js?v=74';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=74';
-import { renderQrToCanvas } from './js/qr.js?v=74';
+} from './js/reminders.js?v=75';
+import { createRitualController } from './js/ritual.js?v=75';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=75';
+import { renderQrToCanvas } from './js/qr.js?v=75';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -1946,7 +1946,7 @@ import { renderQrToCanvas } from './js/qr.js?v=74';
     const hasPin = Boolean(state.settings.pinHash);
     document.getElementById('pin-status-desc').textContent = hasPin
       ? 'Active. App locks on reload or via the top-bar Lock button.'
-      : 'Not set. Stored locally as a SHA-256 hash.';
+      : 'Not set.';
     document.getElementById('btn-set-pin').textContent = hasPin ? 'Change PIN' : 'Set PIN';
     document.getElementById('btn-remove-pin').hidden = !hasPin;
     document.getElementById('btn-settings-autoblank').textContent = state.settings.autoBlank !== false ? 'On' : 'Off';
@@ -1991,8 +1991,8 @@ import { renderQrToCanvas } from './js/qr.js?v=74';
     if (enabled && statusEl) {
       const creds = deviceSync.getCreds();
       statusEl.textContent = creds?.lastSyncedAt
-        ? `Encrypted sync active · Last synced ${formatRelativeTime(creds.lastSyncedAt)}`
-        : 'Encrypted sync active';
+        ? `Sync active · Last synced ${formatRelativeTime(creds.lastSyncedAt)}`
+        : 'Sync active';
     }
   }
 
@@ -2081,7 +2081,7 @@ import { renderQrToCanvas } from './js/qr.js?v=74';
         updatedAt: Date.now()
       };
       saveState();
-      statusEl.textContent = 'Saved locally';
+      statusEl.textContent = 'Saved';
       schedulePastorSync();
     }, 350);
   }
@@ -4025,7 +4025,7 @@ import { renderQrToCanvas } from './js/qr.js?v=74';
   async function disconnectPastorLink(channelId) {
     const link = (state.pastorLinks || []).find((l) => l.channelId === channelId);
     if (!link) return;
-    if (!confirm(`Disconnect ${link.pastorAlias} and immediately wipe this encrypted channel from Cloudflare?`)) return;
+    if (!confirm(`Disconnect ${link.pastorAlias}? They will immediately lose access.`)) return;
 
     try {
       await fetch(`${SHARE_API_URL}/channel/${channelId}`, {
@@ -4248,7 +4248,7 @@ import { renderQrToCanvas } from './js/qr.js?v=74';
 
     const btn = document.getElementById('btn-submit-assign-acolyte');
     btn.disabled = true;
-    btn.textContent = 'Encrypting & Sending...';
+    btn.textContent = 'Sending...';
     try {
       const payload = {
         kind,
@@ -4271,12 +4271,12 @@ import { renderQrToCanvas } from './js/qr.js?v=74';
       });
       if (!res.ok) throw new Error('Send failed');
       document.getElementById('assign-acolyte-modal').hidden = true;
-      showToast(`Encrypted ${kind} sent to ${f.acolyteAlias}.`);
+      showToast(`Assignment sent to ${f.acolyteAlias}.`);
     } catch {
       showToast('Could not send assignment. Channel may be disconnected.');
     } finally {
       btn.disabled = false;
-      btn.textContent = 'Send Encrypted Assignment';
+      btn.textContent = 'Send Assignment';
     }
   }
 
@@ -4389,8 +4389,8 @@ import { renderQrToCanvas } from './js/qr.js?v=74';
       let detailsHtml = '';
 
       if (!entry || entry.loading) {
-        syncText = 'Decrypting...';
-        pillsHtml = `<span class="flock-pill">Fetching encrypted status...</span>`;
+        syncText = 'Loading...';
+        pillsHtml = `<span class="flock-pill">Checking in...</span>`;
       } else if (entry.disconnected) {
         syncText = 'Disconnected';
         pillsHtml = `<span class="flock-pill">Acolyte disconnected this channel</span>`;
@@ -5191,7 +5191,7 @@ import { renderQrToCanvas } from './js/qr.js?v=74';
       if (!url) return;
       try {
         await navigator.clipboard.writeText(url);
-        showToast('Encrypted Sync Link copied. Open it on your other device.');
+        showToast('Sync Link copied. Open it on your other device.');
       } catch {
         prompt('Copy Sync Link:', url);
       }
@@ -5207,7 +5207,7 @@ import { renderQrToCanvas } from './js/qr.js?v=74';
       }
     });
     document.getElementById('btn-disable-sync')?.addEventListener('click', () => {
-      if (confirm('Disable Device Sync and immediately wipe your encrypted cloud vault? Your local data stays safe on this device.')) {
+      if (confirm('Disable Device Sync? Your local data stays safe on this device.')) {
         deviceSync?.disableAndWipe();
       }
     });
