@@ -1638,8 +1638,9 @@
     const hasDetails = prayersRead.length > 0 || versesPracticed.length > 0;
 
     const badges = [];
-    if (entry.checked) {
-      badges.push(`<span class="prayer-badge is-resolved">✓ Prayer read</span>`);
+    const prayerCount = prayersRead.length || (entry.checked ? 1 : 0);
+    if (prayerCount > 0) {
+      badges.push(`<span class="prayer-badge is-resolved">✓ ${prayerCount} prayer${prayerCount === 1 ? '' : 's'} read</span>`);
     }
     if (verseStats.totalReps > 0) {
       const compText = verseStats.versesCompleted > 0 ? ` (${verseStats.versesCompleted} done)` : '';
