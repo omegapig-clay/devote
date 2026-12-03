@@ -1,7 +1,7 @@
 // Zero-Knowledge Phone <-> Laptop Device Sync (AES-GCM on Cloudflare KV)
 // PIN hash stays strictly per-device and is never uploaded or overwritten.
 
-import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=83';
+import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=84';
 
 const SYNC_CREDS_KEY = 'devote_device_sync_v1';
 
@@ -61,12 +61,17 @@ export function mergeDeviceStates(local, remote) {
     ...(Array.isArray(local.dismissedBaseIds) ? local.dismissedBaseIds : []),
     ...(Array.isArray(remote.dismissedBaseIds) ? remote.dismissedBaseIds : [])
   ]));
+  merged.deletedIds = Array.from(new Set([
+    ...(Array.isArray(local.deletedIds) ? local.deletedIds : []),
+    ...(Array.isArray(remote.deletedIds) ? remote.deletedIds : [])
+  ])).slice(-500);
 
-  merged.prayers = mergeArrayByKey(local.prayers, remote.prayers, 'id');
-  merged.affirmations = mergeArrayByKey(local.affirmations, remote.affirmations, 'id');
-  merged.confessions = mergeArrayByKey(local.confessions, remote.confessions, 'id');
-  merged.pastorLinks = mergeArrayByKey(local.pastorLinks, remote.pastorLinks, 'channelId');
-  merged.flockLinks = mergeArrayByKey(local.flockLinks, remote.flockLinks, 'channelId');
+  const deletedSet = new Set(merged.deletedIds);
+  merged.prayers = mergeArrayByKey(local.prayers, remote.prayers, 'id').filter((x) => !deletedSet.has(x.id));
+  merged.affirmations = mergeArrayByKey(local.affirmations, remote.affirmations, 'id').filter((x) => !deletedSet.has(x.id));
+  merged.confessions = mergeArrayByKey(local.confessions, remote.confessions, 'id').filter((x) => !deletedSet.has(x.id));
+  merged.pastorLinks = mergeArrayByKey(local.pastorLinks, remote.pastorLinks, 'channelId').filter((x) => !deletedSet.has(x.channelId));
+  merged.flockLinks = mergeArrayByKey(local.flockLinks, remote.flockLinks, 'channelId').filter((x) => !deletedSet.has(x.channelId));
 
   // Merge checkins per day
   const allCheckinKeys = new Set([

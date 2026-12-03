@@ -10,21 +10,21 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=83';
+} from './js/crypto.js?v=84';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=83';
-import { createRitualController } from './js/ritual.js?v=83';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=83';
-import { renderQrToCanvas } from './js/qr.js?v=83';
+} from './js/reminders.js?v=84';
+import { createRitualController } from './js/ritual.js?v=84';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=84';
+import { renderQrToCanvas } from './js/qr.js?v=84';
 import {
   getDailyGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=83';
+} from './js/voice.js?v=84';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -51,6 +51,7 @@ import {
   const DEFAULT_STATE = {
     baseVersion: 0,
     dismissedBaseIds: [],
+    deletedIds: [],
     prayers: [],
     affirmations: [],
     confessions: [],
@@ -218,6 +219,7 @@ import {
       ...structuredClone(DEFAULT_STATE),
       ...(loaded || {}),
       dismissedBaseIds: Array.isArray(loaded?.dismissedBaseIds) ? loaded.dismissedBaseIds : [],
+      deletedIds: Array.isArray(loaded?.deletedIds) ? loaded.deletedIds : [],
       prayers: Array.isArray(loaded?.prayers) ? loaded.prayers : [],
       affirmations: Array.isArray(loaded?.affirmations) ? loaded.affirmations : [],
       confessions: Array.isArray(loaded?.confessions) ? loaded.confessions : [],
@@ -301,6 +303,15 @@ import {
       // Ignore storage quota issues on initial load
     }
     return merged;
+  }
+
+  function recordDeletedId(id) {
+    if (!id) return;
+    if (!Array.isArray(state.deletedIds)) state.deletedIds = [];
+    if (!state.deletedIds.includes(id)) {
+      state.deletedIds.push(id);
+      if (state.deletedIds.length > 500) state.deletedIds = state.deletedIds.slice(-500);
+    }
   }
 
   function saveState() {
@@ -3069,9 +3080,11 @@ import {
     if (target?.isBase && !state.dismissedBaseIds.includes(id)) {
       state.dismissedBaseIds.push(id);
     }
+    recordDeletedId(id);
     state.prayers = state.prayers.filter((p) => p.id !== id);
     todayOffset = 0;
     saveState();
+    deviceSync?.push(false);
     document.getElementById('prayer-modal').hidden = true;
     renderAll();
   }
@@ -3141,9 +3154,11 @@ import {
     if (target?.isBase && !state.dismissedBaseIds.includes(id)) {
       state.dismissedBaseIds.push(id);
     }
+    recordDeletedId(id);
     state.affirmations = state.affirmations.filter((a) => a.id !== id);
     mantraOffset = 0;
     saveState();
+    deviceSync?.push(false);
     document.getElementById('affirmation-modal').hidden = true;
     renderAll();
   }
@@ -3234,8 +3249,10 @@ import {
     const id = document.getElementById('edit-confession-id').value;
     if (!id) return;
     if (!confirm('Delete this confession permanently?')) return;
+    recordDeletedId(id);
     state.confessions = state.confessions.filter((c) => c.id !== id);
     saveState();
+    deviceSync?.push(false);
     document.getElementById('confession-modal').hidden = true;
     renderAll();
     schedulePastorSync();
@@ -4043,6 +4060,7 @@ import {
       });
     } catch {}
 
+    recordDeletedId(channelId);
     state.pastorLinks = state.pastorLinks.filter((l) => l.channelId !== channelId);
     // Strip this pastor from any confession's sharedPastorIds
     state.confessions.forEach((c) => {
@@ -4052,9 +4070,10 @@ import {
     });
     pastorInboxItems = pastorInboxItems.filter((i) => i.channelId !== channelId);
     saveState();
+    deviceSync?.push(false);
     updatePastorInboxBadge();
     renderPastorModal();
-    showToast(`${link.pastorAlias} disconnected & channel wiped.`);
+    showToast(`${link.pastorAlias} disconnected.`);
   }
 
   function openPastorInviteModal() {
@@ -4192,10 +4211,12 @@ import {
     const f = (state.flockLinks || []).find((x) => x.channelId === channelId);
     if (!f) return;
     if (!confirm(`Remove ${f.acolyteAlias} from My Flock?`)) return;
+    recordDeletedId(channelId);
     state.flockLinks = state.flockLinks.filter((x) => x.channelId !== channelId);
     flockStatusCache.delete(channelId);
     expandedFlockIds.delete(channelId);
     saveState();
+    deviceSync?.push(false);
     renderPastorModal();
     showToast(`${f.acolyteAlias} removed from Flock.`);
   }
