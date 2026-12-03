@@ -10,6 +10,7 @@ const ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 const TTL_SECONDS = 60 * 60 * 24 * 10; // 10 days auto-expiry for shares
 const CHANNEL_META_TTL = 60 * 60 * 24 * 30; // 30 days rolling TTL
 const CHANNEL_DATA_TTL = 60 * 60 * 24 * 7; // 7 days auto-expiry for status & inbox
+const SYNC_TTL = 60 * 60 * 24 * 60; // 60 days rolling TTL for personal device sync
 const INVITE_TTL = 60 * 15; // 15 minutes one-time invite
 const MAX_INBOX_ITEMS = 20;
 const B64URL_RE = /^[A-Za-z0-9_-]+$/;
@@ -109,7 +110,8 @@ export default {
         service: 'boibible-share',
         mode: 'e2e-encrypted',
         ttlDays: 10,
-        channels: true
+        channels: true,
+        sync: true
       });
     }
 
@@ -419,6 +421,91 @@ export default {
 
       console.log(JSON.stringify({ event: 'channel_deleted', channelId }));
       return jsonResponse(request, { ok: true }, 200, { 'Cache-Control': 'no-store' });
+    }
+
+    // --- Zero-Knowledge Personal Device Sync Endpoints (Phone <-> Laptop) ---
+    if (request.method === 'POST' && url.pathname === '/sync') {
+      const syncId = generateShortId(12);
+      const syncToken = generateToken(24);
+      const tokenHash = await sha256Hex(syncToken);
+
+      await env.BOIBIBLE_SHARES.put(
+        `sync:${syncId}:meta`,
+        JSON.stringify({ tokenHash, createdAt: Date.now() }),
+        { expirationTtl: SYNC_TTL }
+      );
+
+      console.log(JSON.stringify({ event: 'sync_vault_created', syncId }));
+      return jsonResponse(
+        request,
+        { syncId, syncToken },
+        201,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
+    const syncMatch = url.pathname.match(/^\/sync\/([a-z0-9]{8,18})$/);
+    if (syncMatch) {
+      const syncId = syncMatch[1];
+      const rawMeta = await env.BOIBIBLE_SHARES.get(`sync:${syncId}:meta`);
+      let meta = null;
+      if (rawMeta) {
+        try { meta = JSON.parse(rawMeta); } catch {}
+      }
+
+      if (!meta) {
+        if (request.method === 'DELETE') {
+          return jsonResponse(request, { ok: true, alreadyGone: true }, 200, { 'Cache-Control': 'no-store' });
+        }
+        return jsonResponse(request, { error: 'Sync vault not found' }, 404);
+      }
+
+      if (!(await verifyToken(request, meta.tokenHash))) {
+        return jsonResponse(request, { error: 'Unauthorized' }, 403);
+      }
+
+      if (request.method === 'PUT') {
+        let payload;
+        try {
+          payload = await request.json();
+        } catch {
+          return jsonResponse(request, { error: 'Invalid JSON' }, 400);
+        }
+        const valid = validateCipherPayload(payload, 180000);
+        if (!valid) {
+          return jsonResponse(request, { error: 'Encrypted payload (ct, iv) required' }, 400);
+        }
+        const record = { ...valid, updatedAt: Date.now() };
+        await Promise.all([
+          env.BOIBIBLE_SHARES.put(`sync:${syncId}:data`, JSON.stringify(record), { expirationTtl: SYNC_TTL }),
+          env.BOIBIBLE_SHARES.put(`sync:${syncId}:meta`, JSON.stringify(meta), { expirationTtl: SYNC_TTL })
+        ]);
+        return jsonResponse(request, { ok: true, updatedAt: record.updatedAt }, 200, { 'Cache-Control': 'no-store' });
+      }
+
+      if (request.method === 'GET') {
+        const rawData = await env.BOIBIBLE_SHARES.get(`sync:${syncId}:data`);
+        if (!rawData) {
+          return jsonResponse(request, { empty: true }, 200, { 'Cache-Control': 'no-store' });
+        }
+        return new Response(rawData, {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'no-store',
+            ...corsHeaders(request)
+          }
+        });
+      }
+
+      if (request.method === 'DELETE') {
+        await Promise.all([
+          env.BOIBIBLE_SHARES.delete(`sync:${syncId}:meta`),
+          env.BOIBIBLE_SHARES.delete(`sync:${syncId}:data`)
+        ]);
+        console.log(JSON.stringify({ event: 'sync_vault_deleted', syncId }));
+        return jsonResponse(request, { ok: true }, 200, { 'Cache-Control': 'no-store' });
+      }
     }
 
     return jsonResponse(request, { error: 'Not found' }, 404);

@@ -10,13 +10,14 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=63';
+} from './js/crypto.js?v=70';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=63';
-import { createRitualController } from './js/ritual.js?v=63';
+} from './js/reminders.js?v=70';
+import { createRitualController } from './js/ritual.js?v=70';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=70';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -57,6 +58,7 @@ import { createRitualController } from './js/ritual.js?v=63';
       rotation: 'cycle',
       userName: '',
       usageGoalMinutes: 5,
+      lastCalendarSeenGoalKey: '',
       haptics: true,
       bannerDismissed: false,
       autoBlank: true,
@@ -97,6 +99,8 @@ import { createRitualController } from './js/ritual.js?v=63';
   const selectedFlockDayMap = new Map(); // channelId -> 'YYYY-MM-DD'
   let pastorInboxItems = []; // [{ channelId, pastorAlias, itemId, data, createdAt }]
   let pastorSyncTimer = null;
+  let suppressSyncPush = false;
+  let deviceSync = null;
 
   // PIN Overlay Runtime State
   let pinMode = null; // 'unlock' | 'set-first' | 'set-confirm'
@@ -310,6 +314,9 @@ import { createRitualController } from './js/ritual.js?v=63';
 
   function saveState() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (!suppressSyncPush && deviceSync) {
+      deviceSync.schedulePush();
+    }
   }
 
   function generateId(prefix = 'id') {
@@ -1955,6 +1962,24 @@ import { createRitualController } from './js/ritual.js?v=63';
       notifBtn.textContent = 'Enable';
       notifDesc.textContent = 'Fires local alerts while the app is open.';
     }
+
+    syncDeviceSyncUI();
+  }
+
+  function syncDeviceSyncUI() {
+    const setupBox = document.getElementById('sync-setup-box');
+    const activeBox = document.getElementById('sync-active-box');
+    const statusEl = document.getElementById('sync-status-desc');
+    if (!setupBox || !activeBox || !deviceSync) return;
+    const enabled = deviceSync.isEnabled();
+    setupBox.hidden = enabled;
+    activeBox.hidden = !enabled;
+    if (enabled && statusEl) {
+      const creds = deviceSync.getCreds();
+      statusEl.textContent = creds?.lastSyncedAt
+        ? `Encrypted sync active · Last synced ${formatRelativeTime(creds.lastSyncedAt)}`
+        : 'Encrypted sync active';
+    }
   }
 
   // --- Navigation & Core Actions ---
@@ -2739,6 +2764,16 @@ import { createRitualController } from './js/ritual.js?v=63';
   async function checkIncomingSharedPrayer() {
     const hash = window.location.hash || '';
     if (!hash) return;
+    if (hash.startsWith('#sync=')) {
+      const parsed = parseSyncKeyString(hash);
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      if (parsed && deviceSync) {
+        if (confirm('Link this device to your encrypted Devote Sync vault and merge your data?')) {
+          await deviceSync.linkWithKey(`${parsed.syncId}.${parsed.syncToken}.${parsed.key}`);
+        }
+      }
+      return;
+    }
     try {
       if (hash.startsWith('#pl=')) {
         const parts = hash.slice('#pl='.length).split('.');
@@ -3385,8 +3420,10 @@ import { createRitualController } from './js/ritual.js?v=63';
   function updateCalendarGoalDot() {
     const dot = document.getElementById('calendar-goal-dot');
     if (!dot) return;
-    const reached = getUsageSecondsForKey(getTodayKey()) >= getDailyUsageGoalSeconds();
-    dot.hidden = !reached;
+    const todayKey = getTodayKey();
+    const reached = getUsageSecondsForKey(todayKey) >= getDailyUsageGoalSeconds();
+    const alreadySeen = state.settings?.lastCalendarSeenGoalKey === todayKey;
+    dot.hidden = !reached || alreadySeen;
   }
 
   function updateCalendarTodayBanner() {
@@ -3559,9 +3596,20 @@ import { createRitualController } from './js/ritual.js?v=63';
 
   function openUsageCalendar() {
     const now = new Date();
+    const todayKey = getTodayKey(now);
     calendarViewYear = now.getFullYear();
     calendarViewMonth = now.getMonth();
-    selectedCalendarKey = getTodayKey(now);
+    selectedCalendarKey = todayKey;
+
+    if (
+      getUsageSecondsForKey(todayKey) >= getDailyUsageGoalSeconds() &&
+      state.settings.lastCalendarSeenGoalKey !== todayKey
+    ) {
+      state.settings.lastCalendarSeenGoalKey = todayKey;
+      saveState();
+      updateCalendarGoalDot();
+    }
+
     renderUsageCalendar();
     document.getElementById('calendar-modal').hidden = false;
   }
@@ -4622,6 +4670,7 @@ import { createRitualController } from './js/ritual.js?v=63';
       } else {
         lastUsageTick = Date.now();
         hideCurtain();
+        if (deviceSync?.isEnabled()) deviceSync.pullAndMerge(false);
       }
     });
     window.addEventListener('blur', showCurtain);
@@ -5055,8 +5104,49 @@ import { createRitualController } from './js/ritual.js?v=63';
         if (confirm('Are you sure? This cannot be undone unless you have a JSON backup.')) {
           localStorage.removeItem(STORAGE_KEY);
           localStorage.removeItem(LEGACY_STORAGE_KEY);
+          localStorage.removeItem('devote_device_sync_v1');
           location.reload();
         }
+      }
+    });
+
+    // Device Sync (Phone <-> Laptop)
+    document.getElementById('btn-enable-sync')?.addEventListener('click', () => {
+      deviceSync?.enableNewVault();
+    });
+    document.getElementById('btn-link-sync-key')?.addEventListener('click', async () => {
+      const input = document.getElementById('input-sync-key');
+      const val = input?.value.trim() || '';
+      if (!val) return;
+      const ok = await deviceSync?.linkWithKey(val);
+      if (ok && input) input.value = '';
+    });
+    document.getElementById('btn-device-sync-now')?.addEventListener('click', () => {
+      deviceSync?.pullAndMerge(true);
+    });
+    document.getElementById('btn-copy-sync-link')?.addEventListener('click', async () => {
+      const url = deviceSync?.getSyncLinkUrl();
+      if (!url) return;
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast('Encrypted Sync Link copied. Open it on your other device.');
+      } catch {
+        prompt('Copy Sync Link:', url);
+      }
+    });
+    document.getElementById('btn-copy-sync-key')?.addEventListener('click', async () => {
+      const keyStr = deviceSync?.getSyncKeyString();
+      if (!keyStr) return;
+      try {
+        await navigator.clipboard.writeText(keyStr);
+        showToast('Sync Key copied. Paste it in Settings on your other device.');
+      } catch {
+        prompt('Copy Sync Key:', keyStr);
+      }
+    });
+    document.getElementById('btn-disable-sync')?.addEventListener('click', () => {
+      if (confirm('Disable Device Sync and immediately wipe your encrypted cloud vault? Your local data stays safe on this device.')) {
+        deviceSync?.disableAndWipe();
       }
     });
 
@@ -5071,6 +5161,7 @@ import { createRitualController } from './js/ritual.js?v=63';
         if (confirm('Are you sure? Export a JSON backup first if you want to keep a copy.')) {
           localStorage.removeItem(STORAGE_KEY);
           localStorage.removeItem(LEGACY_STORAGE_KEY);
+          localStorage.removeItem('devote_device_sync_v1');
           location.reload();
         }
       }
@@ -5130,11 +5221,33 @@ import { createRitualController } from './js/ritual.js?v=63';
   }
 
   // --- Init ---
+  deviceSync = createDeviceSyncController({
+    apiUrl: SHARE_API_URL,
+    getState: () => state,
+    applyMergedState: (merged) => {
+      state = merged;
+      state.settings.theme = normalizeTheme(state.settings.theme);
+      suppressSyncPush = true;
+      try {
+        saveState();
+      } finally {
+        suppressSyncPush = false;
+      }
+      renderAll();
+    },
+    getCleanAppUrl,
+    showToast,
+    onUIUpdate: syncDeviceSyncUI
+  });
+
   checkIncomingSharedPrayer();
   bindEvents();
   renderAll();
   maybeFireLocalNotification();
   pollPastorInboxes();
+  if (deviceSync.isEnabled()) {
+    deviceSync.pullAndMerge(false);
+  }
   lastUsageTick = Date.now();
   setInterval(() => tickActiveUsage(false), 1000);
 

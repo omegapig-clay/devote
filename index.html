@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=63" />
+  <link rel="stylesheet" href="./styles.css?v=70" />
 </head>
 <body>
   <div class="app-shell">
@@ -640,6 +640,32 @@
 
         <hr class="divider" />
 
+        <!-- Device Sync (Phone <-> Laptop) -->
+        <div class="settings-group-title">Device Sync (Phone &harr; Laptop)</div>
+        <p class="setting-desc">End-to-end encrypted sync between your own devices. No account required — your 4-digit PIN stays per-device.</p>
+
+        <div id="sync-setup-box">
+          <div class="backup-actions" style="margin-top: 8px;">
+            <button class="primary-btn btn-sm" id="btn-enable-sync" type="button">Enable Device Sync</button>
+          </div>
+          <div class="pastor-invite-url-row" style="margin-top: 10px;">
+            <input type="text" id="input-sync-key" class="text-input" placeholder="Paste Sync Key or #sync link from your other device" />
+            <button class="ghost-btn btn-sm" id="btn-link-sync-key" type="button">Link Device</button>
+          </div>
+        </div>
+
+        <div id="sync-active-box" hidden>
+          <p class="setting-desc" id="sync-status-desc" style="margin-top: 6px; color: var(--done);"></p>
+          <div class="backup-actions" style="margin-top: 8px;">
+            <button class="primary-btn btn-sm" id="btn-device-sync-now" type="button">Sync Now</button>
+            <button class="ghost-btn btn-sm" id="btn-copy-sync-link" type="button">Copy Sync Link</button>
+            <button class="ghost-btn btn-sm" id="btn-copy-sync-key" type="button">Copy Sync Key</button>
+            <button class="danger-text-btn" id="btn-disable-sync" type="button">Disable &amp; Wipe Cloud</button>
+          </div>
+        </div>
+
+        <hr class="divider" />
+
         <!-- Data Backup -->
         <div class="settings-group-title">Your Data (Private &amp; Local)</div>
         <p class="setting-desc">Everything stays on this device. Export a JSON backup anytime to keep a copy or move to another device.</p>
@@ -661,7 +687,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=27" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">Devote v2.63</div>
+              <div class="setting-label">Devote v3.0</div>
               <div class="setting-desc">Private, offline-first personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -1114,7 +1140,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=63"></script>
-  <script type="module" src="./app.js?v=63"></script>
+  <script src="./base-content.js?v=70"></script>
+  <script type="module" src="./app.js?v=70"></script>
 </body>
 </html>
