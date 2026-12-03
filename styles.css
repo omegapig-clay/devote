@@ -2683,46 +2683,54 @@ code {
   overflow-x: hidden;
 }
 
-/* Ambient breathing gradient running behind the entire ritual */
+/* Ambient breathing gradient + luminous ring running behind the entire Service */
 @keyframes ritualAmbientBreathe {
   0%, 100% {
-    transform: translate(-50%, -50%) scale(0.68);
-    opacity: 0.32;
+    transform: translate(-50%, -50%) scale(0.62);
+    opacity: 0.38;
   }
   50% {
-    transform: translate(-50%, -50%) scale(1.32);
+    transform: translate(-50%, -50%) scale(1.26);
     opacity: 1;
   }
 }
 
 .ritual-ambient-breath {
   position: fixed;
-  top: 46%;
+  top: 48%;
   left: 50%;
-  width: min(96vw, 760px);
-  height: min(96vw, 760px);
+  width: min(86vw, 620px);
+  height: min(86vw, 620px);
   border-radius: 50%;
   pointer-events: none;
   z-index: 0;
+  border: 1.5px solid rgba(56, 189, 248, 0.32);
   background: radial-gradient(
     circle,
-    rgba(56, 189, 248, 0.38) 0%,
-    rgba(37, 99, 235, 0.22) 38%,
-    rgba(37, 99, 235, 0.06) 62%,
-    transparent 76%
+    rgba(56, 189, 248, 0.46) 0%,
+    rgba(37, 99, 235, 0.26) 40%,
+    rgba(37, 99, 235, 0.08) 68%,
+    transparent 82%
   );
-  filter: blur(22px);
+  box-shadow:
+    0 0 85px rgba(56, 189, 248, 0.28),
+    inset 0 0 70px rgba(56, 189, 248, 0.22);
+  filter: blur(8px);
   animation: ritualAmbientBreathe 8s ease-in-out infinite;
 }
 
 [data-theme="leather"] .ritual-ambient-breath {
+  border-color: rgba(229, 194, 122, 0.34);
   background: radial-gradient(
     circle,
-    rgba(229, 194, 122, 0.38) 0%,
-    rgba(200, 155, 84, 0.22) 38%,
-    rgba(166, 121, 52, 0.06) 62%,
-    transparent 76%
+    rgba(229, 194, 122, 0.46) 0%,
+    rgba(200, 155, 84, 0.26) 40%,
+    rgba(166, 121, 52, 0.08) 68%,
+    transparent 82%
   );
+  box-shadow:
+    0 0 85px rgba(229, 194, 122, 0.28),
+    inset 0 0 70px rgba(229, 194, 122, 0.22);
 }
 
 .ritual-top-bar {
