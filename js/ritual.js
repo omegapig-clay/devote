@@ -60,11 +60,11 @@ export function createRitualController(ctx) {
     const name = ctx.getDisplayUserName();
     const nameTag = name ? `, ${name}` : '';
     if (todaySec >= goalSec) {
-      title.textContent = `Well done${nameTag}.`;
+      title.textContent = `Devotion sealed${nameTag}.`;
       note.textContent = `You reached your ${goalMins}-minute goal for today (${ctx.formatUsageDuration(todaySec)}). Carry this quiet discipline forward.`;
     } else {
       const rem = goalSec - todaySec;
-      title.textContent = `Almost there${nameTag}.`;
+      title.textContent = `Almost sealed${nameTag}.`;
       note.textContent = `${ctx.formatUsageDuration(rem)} of quiet stillness left to light up today's ${goalMins}-minute box — linger here as long as you like, or tap Done whenever you're ready.`;
     }
   }

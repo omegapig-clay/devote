@@ -2725,7 +2725,8 @@ code {
 
 .ritual-top-bar {
   position: sticky;
-  z-index: 2;
+  z-index: 110;
+  pointer-events: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;

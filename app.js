@@ -10,13 +10,13 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=61';
+} from './js/crypto.js?v=62';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=61';
-import { createRitualController } from './js/ritual.js?v=61';
+} from './js/reminders.js?v=62';
+import { createRitualController } from './js/ritual.js?v=62';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
