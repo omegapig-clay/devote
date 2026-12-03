@@ -10,15 +10,15 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=73';
+} from './js/crypto.js?v=74';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=73';
-import { createRitualController } from './js/ritual.js?v=73';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=73';
-import { renderQrToCanvas } from './js/qr.js?v=73';
+} from './js/reminders.js?v=74';
+import { createRitualController } from './js/ritual.js?v=74';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=74';
+import { renderQrToCanvas } from './js/qr.js?v=74';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -101,6 +101,7 @@ import { renderQrToCanvas } from './js/qr.js?v=73';
   let pastorInboxItems = []; // [{ channelId, pastorAlias, itemId, data, createdAt }]
   let pastorSyncTimer = null;
   let suppressSyncPush = false;
+  let isResettingData = false;
   let deviceSync = null;
 
   // PIN Overlay Runtime State
@@ -314,6 +315,7 @@ import { renderQrToCanvas } from './js/qr.js?v=73';
   }
 
   function saveState() {
+    if (isResettingData) return;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     if (!suppressSyncPush && deviceSync) {
       deviceSync.schedulePush();
@@ -3627,6 +3629,7 @@ import { renderQrToCanvas } from './js/qr.js?v=73';
   }
 
   function tickActiveUsage(forceSave = false) {
+    if (isResettingData) return;
     const now = Date.now();
     const isVisible = document.visibilityState === 'visible';
     const pinOverlay = document.getElementById('pin-overlay');
@@ -5133,14 +5136,20 @@ import { renderQrToCanvas } from './js/qr.js?v=73';
       updatePinDots();
     });
     document.getElementById('btn-pin-cancel').addEventListener('click', closePinOverlay);
+    function performFullLocalReset() {
+      isResettingData = true;
+      clearTimeout(saveTimer);
+      clearTimeout(pastorSyncTimer);
+      unsavedUsageSec = 0;
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
+      localStorage.removeItem('devote_device_sync_v1');
+      window.location.replace(getCleanAppUrl());
+    }
+
     document.getElementById('btn-pin-forgot').addEventListener('click', () => {
-      if (confirm('Forgot PIN? Resetting will clear all local prayers, confessions, and reflections on this device.')) {
-        if (confirm('Are you sure? This cannot be undone unless you have a JSON backup.')) {
-          localStorage.removeItem(STORAGE_KEY);
-          localStorage.removeItem(LEGACY_STORAGE_KEY);
-          localStorage.removeItem('devote_device_sync_v1');
-          location.reload();
-        }
+      if (confirm('Forgot PIN? This will permanently reset all local prayers, confessions, reflections, streaks, and PIN on this device.')) {
+        performFullLocalReset();
       }
     });
 
@@ -5210,13 +5219,8 @@ import { renderQrToCanvas } from './js/qr.js?v=73';
       e.target.value = '';
     });
     document.getElementById('btn-reset-data').addEventListener('click', () => {
-      if (confirm('Reset all local data? This clears your custom prayers, verses, confessions, reflections, streaks, and PIN on this device.')) {
-        if (confirm('Are you sure? Export a JSON backup first if you want to keep a copy.')) {
-          localStorage.removeItem(STORAGE_KEY);
-          localStorage.removeItem(LEGACY_STORAGE_KEY);
-          localStorage.removeItem('devote_device_sync_v1');
-          location.reload();
-        }
+      if (confirm('Reset all local data on this device? This clears custom prayers, verses, confessions, reflections, streaks, sync credentials, and PIN.')) {
+        performFullLocalReset();
       }
     });
 
