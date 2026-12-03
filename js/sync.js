@@ -1,7 +1,7 @@
 // Zero-Knowledge Phone <-> Laptop Device Sync (AES-GCM on Cloudflare KV)
 // PIN hash stays strictly per-device and is never uploaded or overwritten.
 
-import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=71';
+import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=72';
 
 const SYNC_CREDS_KEY = 'devote_device_sync_v1';
 
@@ -95,6 +95,7 @@ export function mergeDeviceStates(local, remote) {
       checked: Boolean(a.checked || b.checked || prayersRead.length > 0),
       prayersRead,
       prayersReadIds,
+      servicesCompleted: Math.max(Number(a.servicesCompleted || 0), Number(b.servicesCompleted || 0)),
       note: (newer.note && newer.note.trim()) ? newer.note : (older.note || '')
     };
   });

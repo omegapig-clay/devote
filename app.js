@@ -10,14 +10,14 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=71';
+} from './js/crypto.js?v=72';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=71';
-import { createRitualController } from './js/ritual.js?v=71';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=71';
+} from './js/reminders.js?v=72';
+import { createRitualController } from './js/ritual.js?v=72';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=72';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -1799,8 +1799,10 @@ import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=7
     const confStats = getDayConfessionStats(key);
     const { prayersRead, versesPracticed } = getDayDevotionBreakdown(key);
 
+    const servicesCount = Number(entry.servicesCompleted) || 0;
     const hasActivity = Boolean(
       entry.checked ||
+      servicesCount > 0 ||
       (entry.note && entry.note.trim()) ||
       verseStats.totalReps > 0 ||
       confStats.logged > 0 ||
@@ -1814,6 +1816,9 @@ import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=7
     const hasDetails = prayersRead.length > 0 || versesPracticed.length > 0;
 
     const badges = [];
+    if (servicesCount > 0) {
+      badges.push(`<span class="prayer-badge is-resolved">✓ ${servicesCount} service${servicesCount === 1 ? '' : 's'}</span>`);
+    }
     const prayerCount = prayersRead.length || (entry.checked ? 1 : 0);
     if (prayerCount > 0) {
       badges.push(`<span class="prayer-badge is-resolved">✓ ${prayerCount} prayer${prayerCount === 1 ? '' : 's'} read</span>`);
@@ -3748,6 +3753,7 @@ import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=7
         usageSec: sec,
         prayed: Boolean(dayBreakdown.entry.checked),
         prayersRead: dayBreakdown.prayersRead,
+        servicesCompleted: Number(dayBreakdown.entry.servicesCompleted) || 0,
         verseReps: dayVerse.totalReps,
         versesCompleted: dayVerse.versesCompleted,
         reflection: isFuture
@@ -3775,6 +3781,7 @@ import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=7
       acolyteAlias: link.myAlias || 'Acolyte',
       prayedToday: Boolean(checkin.checked),
       prayersRead,
+      servicesToday: Number(checkin.servicesCompleted) || 0,
       verseReps,
       verseTarget,
       usageTodaySec: todaySec,
@@ -4392,10 +4399,16 @@ import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=7
           ? `5m+ Today (${s.usageStreak || 0}d strk)`
           : `${formatUsageDuration(s.usageTodaySec || 0)} (${s.usageStreak || 0}d strk)`;
 
+        const servicesToday = Number(s.servicesToday) || 0;
+        const servicePillHtml = servicesToday > 0
+          ? `<span class="flock-pill is-done"><span class="flock-pill-dot"></span>${servicesToday} Service${servicesToday === 1 ? '' : 's'}</span>`
+          : '';
+
         pillsHtml = `
           <span class="flock-pill${s.prayedToday ? ' is-done' : ''}">
             <span class="flock-pill-dot"></span>${s.prayedToday ? 'Prayed Today' : 'Not Prayed Yet'}
           </span>
+          ${servicePillHtml}
           <span class="flock-pill${verseMet ? ' is-done' : ''}">
             <span class="flock-pill-dot"></span>Verses ${s.verseReps || 0}/${s.verseTarget || 5}
           </span>
@@ -4433,6 +4446,7 @@ import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=7
         const dayReflection = selectedDay ? selectedDay.reflection : s.reflection;
         const dayUsageSec = selectedDay ? (selectedDay.usageSec || 0) : (s.usageTodaySec || 0);
         const dayVerseReps = selectedDay ? (selectedDay.verseReps || 0) : (s.verseReps || 0);
+        const dayServices = selectedDay ? (Number(selectedDay.servicesCompleted) || 0) : (Number(s.servicesToday) || 0);
         const dayLabelText = isViewingToday
           ? 'Today'
           : (selectedDay?.key ? formatKeyDate(selectedDay.key) : 'Selected Day');
@@ -4468,10 +4482,12 @@ import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=7
           ? `${formatUsageDuration(dayUsageSec)}${dayUsageSec >= (s.usageGoalSec || 300) ? ' · 5m goal met' : ''}`
           : 'No time logged';
 
+        const dayServiceSuffix = dayServices > 0 ? ` · ${dayServices} service${dayServices === 1 ? '' : 's'}` : '';
+
         detailsHtml = `
           <div class="flock-selected-day-bar">
             <strong>${escapeHtml(dayLabelText)}</strong>
-            <span class="pastor-link-meta">${escapeHtml(dayUsageText)} · ${dayVerseReps} verse rep${dayVerseReps === 1 ? '' : 's'}</span>
+            <span class="pastor-link-meta">${escapeHtml(dayUsageText)} · ${dayVerseReps} verse rep${dayVerseReps === 1 ? '' : 's'}${escapeHtml(dayServiceSuffix)}</span>
           </div>
           <div class="flock-detail-block">
             <span class="flock-detail-label">Prayers Read (${escapeHtml(dayLabelText)})</span>
@@ -4766,6 +4782,17 @@ import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=7
         switchView('confessions');
         openConfessionModal(null);
       },
+      recordServiceCompleted: () => {
+        const todayKey = getTodayKey();
+        const prev = state.checkins[todayKey] || {};
+        state.checkins[todayKey] = {
+          ...prev,
+          servicesCompleted: (Number(prev.servicesCompleted) || 0) + 1,
+          updatedAt: Date.now()
+        };
+        saveState();
+        showToast('Daily Service recorded.');
+      },
       onClose: () => {
         renderAll();
         schedulePastorSync();
@@ -5035,7 +5062,7 @@ import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=7
       state.settings.haptics = state.settings.haptics === false;
       saveState();
       syncSettingsUI();
-      showToast(state.settings.haptics ? 'Ritual haptics ON' : 'Ritual haptics OFF');
+      showToast(state.settings.haptics ? 'Service haptics ON' : 'Service haptics OFF');
     });
 
     document.getElementById('select-theme').addEventListener('change', (e) => {

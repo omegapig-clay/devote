@@ -1,14 +1,14 @@
-const CACHE_NAME = 'devote-pwa-v71';
+const CACHE_NAME = 'devote-pwa-v72';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=71',
-  './base-content.js?v=71',
-  './app.js?v=71',
-  './js/crypto.js?v=71',
-  './js/reminders.js?v=71',
-  './js/ritual.js?v=71',
-  './js/sync.js?v=71',
+  './styles.css?v=72',
+  './base-content.js?v=72',
+  './app.js?v=72',
+  './js/crypto.js?v=72',
+  './js/reminders.js?v=72',
+  './js/ritual.js?v=72',
+  './js/sync.js?v=72',
   './manifest.webmanifest?v=37',
   './icon.svg?v=28',
   './icon-512.png?v=28',

@@ -38,8 +38,8 @@ export function createRitualController(ctx) {
     const goalSec = ctx.getDailyUsageGoalSeconds();
     const goalMins = Math.round(goalSec / 60);
     el.textContent = todaySec >= goalSec
-      ? `Ritual ${ctx.formatUsageDuration(sec)} · ${goalMins}m goal met ✓`
-      : `Ritual ${ctx.formatUsageDuration(sec)} · Today ${ctx.formatUsageDuration(todaySec)} / ${goalMins}m`;
+      ? `Service ${ctx.formatUsageDuration(sec)} · ${goalMins}m goal met ✓`
+      : `Service ${ctx.formatUsageDuration(sec)} · Today ${ctx.formatUsageDuration(todaySec)} / ${goalMins}m`;
 
     if (step === 4) {
       updateSealStatus();
@@ -297,6 +297,9 @@ export function createRitualController(ctx) {
       renderStep();
     });
     document.getElementById('btn-ritual-finish')?.addEventListener('click', () => {
+      if (typeof ctx.recordServiceCompleted === 'function') {
+        ctx.recordServiceCompleted();
+      }
       triggerHaptic(22);
       close();
     });
