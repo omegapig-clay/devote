@@ -1,12 +1,12 @@
 // Guided Daily Service (5-step flexible paced devotion flow) for Devote
 
-import { EXAMINATION_PROMPTS, getStillnessLine, getSealCompleteLine } from './voice.js?v=77';
+import { getExaminationPrompts, getStillnessLine, getSealCompleteLine } from './voice.js?v=79';
 
 export function createRitualController(ctx) {
   let step = 0; // 0: Stillness, 1: Prayer, 2: Verse, 3: Examination, 4: Seal
   let startedAt = 0;
   let prayerIdx = 0;
-  let promptIdx = Math.floor(Date.now() / 86400000) % EXAMINATION_PROMPTS.length;
+  let promptIdx = Math.floor(Date.now() / 86400000);
   let verseCooldown = false;
   let tickInterval = null;
   let breathPhase = 0;
@@ -125,8 +125,9 @@ export function createRitualController(ctx) {
     }
 
     if (step === 3) {
+      const prompts = getExaminationPrompts();
       const input = document.getElementById('ritual-reflection-input');
-      input.placeholder = EXAMINATION_PROMPTS[promptIdx % EXAMINATION_PROMPTS.length];
+      input.placeholder = prompts[promptIdx % prompts.length];
       input.value = ctx.getTodayReflection() || '';
     }
 
@@ -277,9 +278,10 @@ export function createRitualController(ctx) {
       renderStep();
     });
     document.getElementById('btn-ritual-shuffle-prompt')?.addEventListener('click', () => {
-      promptIdx = (promptIdx + 1) % EXAMINATION_PROMPTS.length;
+      const prompts = getExaminationPrompts();
+      promptIdx = (promptIdx + 1) % prompts.length;
       const input = document.getElementById('ritual-reflection-input');
-      if (input) input.placeholder = EXAMINATION_PROMPTS[promptIdx];
+      if (input) input.placeholder = prompts[promptIdx];
     });
     document.getElementById('ritual-reflection-input')?.addEventListener('input', (e) => {
       ctx.saveReflection(e.target.value);

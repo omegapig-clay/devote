@@ -79,26 +79,28 @@ const STILLNESS_LINES = [
   'Breathe in order, breathe out distraction. Begin when you are centered.'
 ];
 
-export const EXAMINATION_PROMPTS = [
-  'Where did you make an excuse today instead of owning it?',
-  'Where did you resist today, and where did you serve cleanly?',
-  'Who did you serve well today, and where did you hold back?',
-  'What moment today called for more humility or discipline?',
-  'What distraction pulled at your focus — and how did you answer it?',
-  'If your Pastor read your day from start to finish, what would you own up to first?',
-  'Where did pride creep in today?',
-  'What small act of discipline are you proud of keeping today?',
-  'Where did you honor your commitments, even when no one was watching?',
-  'What habit tried to pull you off course today?',
-  'What are you grateful for — and what do you need to lay down?',
-  'How can you carry steadier focus into the hours ahead?',
-  'Did your actions today match the standard you claim to live by?',
-  'Where did you choose comfort over obedience today?',
-  'What conversation or thought today needs to be brought into the light?',
-  'Where were you moldable today, and where were you stubborn?',
-  'What one thing will you do cleaner tomorrow?',
-  'If you had to summarize your posture today in one honest sentence, what would it be?'
+export const MORNING_EXAMINATION_PROMPTS = [
+  'One intention you are carrying into today...',
+  'What line stuck with you just now?',
+  'Set your focus for today in one sentence...',
+  'One thing you are committing to today...',
+  'What posture do you want to hold today?',
+  'One quiet thought before the day begins...'
 ];
+
+export const LATER_EXAMINATION_PROMPTS = [
+  'One honest thought from today...',
+  'What stayed with you after praying?',
+  'One win today, or one thing to own...',
+  'Anything you are laying down tonight...',
+  'One line from today worth keeping...',
+  'Where did you stay steady today?'
+];
+
+export function getExaminationPrompts(date = new Date()) {
+  const h = date.getHours();
+  return h >= 5 && h < 12 ? MORNING_EXAMINATION_PROMPTS : LATER_EXAMINATION_PROMPTS;
+}
 
 const SEAL_COMPLETE_LINES = [
   'Well kept. Carry this quiet discipline into the rest of your day.',
