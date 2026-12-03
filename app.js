@@ -10,14 +10,15 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=72';
+} from './js/crypto.js?v=73';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=72';
-import { createRitualController } from './js/ritual.js?v=72';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=72';
+} from './js/reminders.js?v=73';
+import { createRitualController } from './js/ritual.js?v=73';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=73';
+import { renderQrToCanvas } from './js/qr.js?v=73';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -1979,6 +1980,12 @@ import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=7
     const enabled = deviceSync.isEnabled();
     setupBox.hidden = enabled;
     activeBox.hidden = !enabled;
+    if (!enabled) {
+      const qrPanel = document.getElementById('sync-qr-panel');
+      const qrBtn = document.getElementById('btn-show-sync-qr');
+      if (qrPanel) qrPanel.hidden = true;
+      if (qrBtn) qrBtn.textContent = 'Show QR Code';
+    }
     if (enabled && statusEl) {
       const creds = deviceSync.getCreds();
       statusEl.textContent = creds?.lastSyncedAt
@@ -5150,6 +5157,25 @@ import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=7
     });
     document.getElementById('btn-device-sync-now')?.addEventListener('click', () => {
       deviceSync?.pullAndMerge(true);
+    });
+    document.getElementById('btn-show-sync-qr')?.addEventListener('click', () => {
+      const panel = document.getElementById('sync-qr-panel');
+      const canvas = document.getElementById('sync-qr-canvas');
+      const btn = document.getElementById('btn-show-sync-qr');
+      const url = deviceSync?.getSyncLinkUrl();
+      if (!panel || !canvas || !url) return;
+      if (panel.hidden) {
+        try {
+          renderQrToCanvas(canvas, url, { size: 240, quietZone: 4 });
+          panel.hidden = false;
+          if (btn) btn.textContent = 'Hide QR Code';
+        } catch {
+          showToast('Could not render QR code.');
+        }
+      } else {
+        panel.hidden = true;
+        if (btn) btn.textContent = 'Show QR Code';
+      }
     });
     document.getElementById('btn-copy-sync-link')?.addEventListener('click', async () => {
       const url = deviceSync?.getSyncLinkUrl();

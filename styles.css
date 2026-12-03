@@ -2972,6 +2972,28 @@ code {
   margin-top: 8px;
 }
 
+.sync-qr-panel {
+  margin-top: 12px;
+  padding: 16px;
+  background: var(--surface-inset);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.sync-qr-canvas {
+  border-radius: 8px;
+  background: #FFFFFF;
+  padding: 6px;
+  max-width: 240px;
+  height: auto;
+  image-rendering: pixelated;
+}
+
 /* Toast */
 .toast {
   position: fixed;
