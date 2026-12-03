@@ -10,22 +10,22 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=88';
+} from './js/crypto.js?v=89';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=88';
-import { createRitualController } from './js/ritual.js?v=88';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=88';
-import { renderQrToCanvas } from './js/qr.js?v=88';
+} from './js/reminders.js?v=89';
+import { createRitualController } from './js/ritual.js?v=89';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=89';
+import { renderQrToCanvas } from './js/qr.js?v=89';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=88';
+} from './js/voice.js?v=89';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -818,7 +818,7 @@ import {
       else if (prayer.isBase) badges.push(`<span class="prayer-badge">Base</span>`);
       if (prayer.active === false) badges.push(`<span class="prayer-badge">Paused</span>`);
 
-      const canSendToFlock = getAppRole() !== 'acolyte' && (state.flockLinks || []).length > 0;
+      const canSendToFlock = getAppRole() !== 'acolyte';
       const isPastorOnly = getAppRole() === 'pastor';
 
       card.innerHTML = `
@@ -914,7 +914,7 @@ import {
       if (aff.isPlaceholder) badges.push(`<span class="prayer-badge">Placeholder</span>`);
       if (aff.active === false) badges.push(`<span class="prayer-badge">Paused</span>`);
 
-      const canSendToFlock = getAppRole() !== 'acolyte' && (state.flockLinks || []).length > 0;
+      const canSendToFlock = getAppRole() !== 'acolyte';
 
       card.innerHTML = `
         <div class="prayer-item-top">
@@ -4369,6 +4369,8 @@ import {
 
     const heading = document.getElementById('assign-acolyte-heading');
     const ctxNote = document.getElementById('assign-context-note');
+    const libraryField = document.getElementById('assign-library-field');
+    const librarySelect = document.getElementById('select-assign-library');
     const titleField = document.getElementById('assign-title-field');
     const tagField = document.getElementById('assign-tag-field');
     const repsField = document.getElementById('assign-reps-field');
@@ -4381,6 +4383,24 @@ import {
     tagInput.value = '';
     bodyInput.value = '';
     document.getElementById('input-assign-reps').value = '5';
+
+    if (libraryField && librarySelect) {
+      if (kind === 'prayer' && (state.prayers || []).length > 0) {
+        librarySelect.innerHTML =
+          '<option value="">Write a custom prayer...</option>' +
+          state.prayers.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.title)}</option>`).join('');
+        librarySelect.value = '';
+        libraryField.hidden = false;
+      } else if (kind === 'verse' && (state.affirmations || []).length > 0) {
+        librarySelect.innerHTML =
+          '<option value="">Write a custom verse...</option>' +
+          state.affirmations.map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml((a.tag ? `[${a.tag}] ` : '') + a.text.slice(0, 56))}</option>`).join('');
+        librarySelect.value = '';
+        libraryField.hidden = false;
+      } else {
+        libraryField.hidden = true;
+      }
+    }
 
     if (kind === 'prayer') {
       heading.textContent = `Assign Prayer to ${f.acolyteAlias}`;
@@ -4703,7 +4723,18 @@ import {
       : `Send verse “${item.body.slice(0, 70)}${item.body.length > 70 ? '…' : ''}” to:`;
 
     list.innerHTML = '';
-    (state.flockLinks || []).forEach((f) => {
+    const flock = state.flockLinks || [];
+    if (flock.length === 0) {
+      list.innerHTML = `
+        <div class="pastor-empty">
+          <p>No Acolytes linked yet.</p>
+          <p class="setting-desc">Open an Acolyte's one-time invite link to add them to your Flock, or use the Share button to send a one-off link.</p>
+        </div>
+      `;
+      modal.hidden = false;
+      return;
+    }
+    flock.forEach((f) => {
       const row = document.createElement('div');
       row.className = 'send-acolyte-row';
       row.innerHTML = `
@@ -5373,6 +5404,26 @@ import {
     });
 
     // Assign to Acolyte modal
+    document.getElementById('select-assign-library')?.addEventListener('change', (e) => {
+      const pickedId = e.target.value;
+      const kind = document.getElementById('assign-kind').value;
+      if (!pickedId) return;
+      if (kind === 'prayer') {
+        const p = (state.prayers || []).find((x) => x.id === pickedId);
+        if (p) {
+          document.getElementById('input-assign-title').value = p.title || '';
+          document.getElementById('input-assign-tag').value = p.tag || '';
+          document.getElementById('input-assign-body').value = p.body || '';
+        }
+      } else if (kind === 'verse') {
+        const a = (state.affirmations || []).find((x) => x.id === pickedId);
+        if (a) {
+          document.getElementById('input-assign-tag').value = a.tag || '';
+          document.getElementById('input-assign-body').value = a.text || '';
+          document.getElementById('input-assign-reps').value = String(a.targetReps || 5);
+        }
+      }
+    });
     document.getElementById('assign-acolyte-form').addEventListener('submit', submitAssignAcolyte);
     document.getElementById('btn-close-assign-acolyte').addEventListener('click', () => {
       document.getElementById('assign-acolyte-modal').hidden = true;
