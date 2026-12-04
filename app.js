@@ -10,23 +10,23 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=91';
+} from './js/crypto.js?v=92';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=91';
-import { createRitualController } from './js/ritual.js?v=91';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=91';
-import { renderQrToCanvas } from './js/qr.js?v=91';
-import { createGuideController } from './js/guide.js?v=91';
+} from './js/reminders.js?v=92';
+import { createRitualController } from './js/ritual.js?v=92';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=92';
+import { renderQrToCanvas } from './js/qr.js?v=92';
+import { createGuideController } from './js/guide.js?v=92';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=91';
+} from './js/voice.js?v=92';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -2915,7 +2915,35 @@ import {
       return;
     }
     try {
-      if (hash.startsWith('#pl=')) {
+      if (hash.startsWith('#i=')) {
+        const parts = hash.slice('#i='.length).split('.');
+        const shortCode = (parts[0] || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+        const keyB64 = parts[1] || '';
+        if (shortCode && keyB64) {
+          const res = await fetch(`${SHARE_API_URL}/invite/${shortCode}`);
+          if (!res.ok) {
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+            showToast('Invite link expired or already used.');
+            return;
+          }
+          const info = await res.json();
+          let senderName = '';
+          if (info?.metaEnc?.ct && info?.metaEnc?.iv) {
+            try {
+              const dec = await decryptFromShare(info.metaEnc.ct, info.metaEnc.iv, keyB64);
+              if (typeof dec?.name === 'string') senderName = dec.name.trim().slice(0, 40);
+            } catch {}
+          }
+          if (info?.inviteRole === 'acolyte') {
+            pendingAcolyteInvite = { shortCode, key: keyB64, pastorName: senderName || 'Pastor' };
+            if (sessionUnlocked) openAcolyteInviteModal();
+          } else {
+            pendingPastorInvite = { shortCode, key: keyB64, acolyteAlias: senderName || 'Acolyte' };
+            if (sessionUnlocked) openPastorInviteModal();
+          }
+          return;
+        }
+      } else if (hash.startsWith('#pl=')) {
         const parts = hash.slice('#pl='.length).split('.');
         const channelId = (parts[0] || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
         const inviteCode = (parts[1] || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
@@ -4152,20 +4180,26 @@ import {
     submitBtn.disabled = true;
     submitBtn.textContent = 'Creating...';
     try {
-      const res = await fetch(`${SHARE_API_URL}/channel`, { method: 'POST' });
+      const cleanAlias = myAlias.slice(0, 40);
+      const key = generateChannelKeyB64();
+      const metaEnc = await encryptWithKey({ name: cleanAlias }, key);
+      const res = await fetch(`${SHARE_API_URL}/channel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: 'acolyte', metaEnc })
+      });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         showToast(err.error || 'Could not create Pastor Link. Check your connection.');
         return;
       }
-      const { channelId, ownerToken, inviteCode } = await res.json();
-      const key = generateChannelKeyB64();
+      const { channelId, ownerToken, shortCode, inviteCode } = await res.json();
 
       const newLink = {
         channelId,
         key,
         ownerToken,
-        myAlias: myAlias.slice(0, 40),
+        myAlias: cleanAlias,
         pastorAlias: 'Pending Pastor',
         shareReflections: true,
         linkedAt: Date.now(),
@@ -4178,10 +4212,12 @@ import {
       saveState();
       deviceSync?.push(false);
 
-      const aliasB64 = bytesToBase64Url(new TextEncoder().encode(myAlias.slice(0, 40)));
-      const inviteUrl = `${getCleanAppUrl()}#pl=${channelId}.${inviteCode}.${key}.${aliasB64}`;
+      const code = shortCode || inviteCode;
+      const inviteUrl = `${getCleanAppUrl()}#i=${code}.${key}`;
 
-      document.getElementById('output-pastor-invite-url').value = inviteUrl;
+      const outInput = document.getElementById('output-pastor-invite-url');
+      outInput.value = inviteUrl;
+      outInput.dataset.senderName = cleanAlias;
       document.getElementById('pastor-invite-result').hidden = false;
       renderPastorLinks();
       showToast('One-time 15-min Pastor invite created.');
@@ -4247,21 +4283,30 @@ import {
     btn.textContent = 'Connecting...';
 
     try {
-      const res = await fetch(`${SHARE_API_URL}/channel/${pendingPastorInvite.channelId}/claim`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ inviteCode: pendingPastorInvite.inviteCode })
-      });
+      const res = pendingPastorInvite.shortCode
+        ? await fetch(`${SHARE_API_URL}/invite/${pendingPastorInvite.shortCode}/claim`, { method: 'POST' })
+        : await fetch(`${SHARE_API_URL}/channel/${pendingPastorInvite.channelId}/claim`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ inviteCode: pendingPastorInvite.inviteCode })
+          });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         showToast(err.error || 'Invite link expired or already used.');
         closePastorInviteModal();
         return;
       }
-      const { pastorToken } = await res.json();
-      const existingIdx = state.flockLinks.findIndex((f) => f.channelId === pendingPastorInvite.channelId);
+      const claimData = await res.json();
+      const channelId = claimData.channelId || pendingPastorInvite.channelId;
+      const pastorToken = claimData.pastorToken;
+      if (!channelId || !pastorToken) {
+        showToast('Invalid invite link.');
+        closePastorInviteModal();
+        return;
+      }
+      const existingIdx = state.flockLinks.findIndex((f) => f.channelId === channelId);
       const record = {
-        channelId: pendingPastorInvite.channelId,
+        channelId,
         key: pendingPastorInvite.key,
         pastorToken,
         acolyteAlias: acolyteAlias.slice(0, 40),
@@ -4341,18 +4386,19 @@ import {
     submitBtn.textContent = 'Creating...';
 
     try {
+      const key = generateChannelKeyB64();
+      const metaEnc = await encryptWithKey({ name: myPastorName }, key);
       const res = await fetch(`${SHARE_API_URL}/channel`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ role: 'pastor' })
+        body: JSON.stringify({ role: 'pastor', metaEnc })
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         showToast(err.error || 'Could not create invite link. Check your connection.');
         return;
       }
-      const { channelId, pastorToken, inviteCode } = await res.json();
-      const key = generateChannelKeyB64();
+      const { channelId, pastorToken, shortCode, inviteCode } = await res.json();
 
       const record = {
         channelId,
@@ -4366,10 +4412,12 @@ import {
       saveState();
       deviceSync?.push(false);
 
-      const pastorB64 = bytesToBase64Url(new TextEncoder().encode(myPastorName));
-      const inviteUrl = `${getCleanAppUrl()}#al=${channelId}.${inviteCode}.${key}.${pastorB64}`;
+      const code = shortCode || inviteCode;
+      const inviteUrl = `${getCleanAppUrl()}#i=${code}.${key}`;
 
-      document.getElementById('output-acolyte-invite-url').value = inviteUrl;
+      const outInput = document.getElementById('output-acolyte-invite-url');
+      outInput.value = inviteUrl;
+      outInput.dataset.senderName = myPastorName;
       document.getElementById('acolyte-invite-result').hidden = false;
       renderFlockList();
       renderFlockPage();
@@ -4408,27 +4456,31 @@ import {
     btn.textContent = 'Connecting...';
 
     try {
-      const res = await fetch(`${SHARE_API_URL}/channel/${pendingAcolyteInvite.channelId}/claim`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ inviteCode: pendingAcolyteInvite.inviteCode })
-      });
+      const res = pendingAcolyteInvite.shortCode
+        ? await fetch(`${SHARE_API_URL}/invite/${pendingAcolyteInvite.shortCode}/claim`, { method: 'POST' })
+        : await fetch(`${SHARE_API_URL}/channel/${pendingAcolyteInvite.channelId}/claim`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ inviteCode: pendingAcolyteInvite.inviteCode })
+          });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         showToast(err.error || 'Invite link expired or already used.');
         closeAcolyteInviteModal();
         return;
       }
-      const { ownerToken } = await res.json();
-      if (!ownerToken) {
+      const claimData = await res.json();
+      const channelId = claimData.channelId || pendingAcolyteInvite.channelId;
+      const ownerToken = claimData.ownerToken;
+      if (!channelId || !ownerToken) {
         showToast('Invalid invite link.');
         closeAcolyteInviteModal();
         return;
       }
 
-      const existingIdx = state.pastorLinks.findIndex((l) => l.channelId === pendingAcolyteInvite.channelId);
+      const existingIdx = state.pastorLinks.findIndex((l) => l.channelId === channelId);
       const newLink = {
-        channelId: pendingAcolyteInvite.channelId,
+        channelId,
         key: pendingAcolyteInvite.key,
         ownerToken,
         myAlias: myAlias.slice(0, 40),
@@ -5553,20 +5605,22 @@ import {
       createPastorInvite(myAlias);
     });
     document.getElementById('btn-share-invite-url').addEventListener('click', async () => {
-      const url = document.getElementById('output-pastor-invite-url').value;
+      const outInput = document.getElementById('output-pastor-invite-url');
+      const url = outInput.value;
       if (!url) return;
-      const text = `One-time Pastor Link invite (expires in 15 min) — Devote\n${url}`;
+      const sender = outInput.dataset.senderName || state.settings?.userName?.trim() || 'Someone';
+      const text = `${sender} has invited you to be their Pastor (expires in 15 min) — Devote\n${url}`;
       if (navigator.share) {
         try {
-          await navigator.share({ title: 'Devote — Pastor Link Invite', text });
+          await navigator.share({ title: 'Devote', text });
           return;
         } catch {}
       }
       try {
-        await navigator.clipboard.writeText(url);
-        showToast('Invite link copied.');
+        await navigator.clipboard.writeText(text);
+        showToast('Invite message copied.');
       } catch {
-        prompt('Copy invite link:', url);
+        prompt('Copy invite message:', text);
       }
     });
     document.getElementById('btn-sync-pastors').addEventListener('click', () => syncAllPastorChannels(true));
@@ -5583,20 +5637,22 @@ import {
       if (e.target.id === 'create-acolyte-invite-modal') closeCreateAcolyteInviteModal();
     });
     document.getElementById('btn-share-acolyte-invite-url')?.addEventListener('click', async () => {
-      const url = document.getElementById('output-acolyte-invite-url').value;
+      const outInput = document.getElementById('output-acolyte-invite-url');
+      const url = outInput.value;
       if (!url) return;
-      const text = `One-time Flock invite (expires in 15 min) — Devote\n${url}`;
+      const sender = outInput.dataset.senderName || state.settings?.userName?.trim() || 'A Pastor';
+      const text = `${sender} has invited you to be their Acolyte (expires in 15 min) — Devote\n${url}`;
       if (navigator.share) {
         try {
-          await navigator.share({ title: 'Devote — Flock Invite', text });
+          await navigator.share({ title: 'Devote', text });
           return;
         } catch {}
       }
       try {
-        await navigator.clipboard.writeText(url);
-        showToast('Invite link copied.');
+        await navigator.clipboard.writeText(text);
+        showToast('Invite message copied.');
       } catch {
-        prompt('Copy invite link:', url);
+        prompt('Copy invite message:', text);
       }
     });
 

@@ -182,40 +182,95 @@ async function handleRequest(request, env) {
         body = await request.json();
       } catch {}
       const creatorRole = body?.role === 'pastor' ? 'pastor' : 'acolyte';
+      const metaEnc = body?.metaEnc ? validateCipherPayload(body.metaEnc, 2048) : null;
 
       const channelId = generateShortId(10);
       const ownerToken = generateToken(24);
       const pastorToken = generateToken(24);
-      const inviteCode = generateShortId(12);
+      let shortCode = generateShortId(6);
+      if (await env.BOIBIBLE_SHARES.get(`inv:${shortCode}`)) {
+        shortCode = generateShortId(7);
+      }
 
-      const [ownerHash, pastorHash, inviteHash] = await Promise.all([
+      const [ownerHash, pastorHash] = await Promise.all([
         sha256Hex(ownerToken),
-        sha256Hex(pastorToken),
-        sha256Hex(inviteCode)
+        sha256Hex(pastorToken)
       ]);
 
       const meta = { ownerHash, pastorHash, createdAt: Date.now() };
       const invite = creatorRole === 'pastor'
-        ? { inviteHash, ownerToken, inviteRole: 'acolyte' }
-        : { inviteHash, pastorToken, inviteRole: 'pastor' };
+        ? { channelId, ownerToken, inviteRole: 'acolyte', metaEnc }
+        : { channelId, pastorToken, inviteRole: 'pastor', metaEnc };
 
       await Promise.all([
         env.BOIBIBLE_SHARES.put(`ch:${channelId}:meta`, JSON.stringify(meta), {
           expirationTtl: CHANNEL_META_TTL
         }),
-        env.BOIBIBLE_SHARES.put(`ch:${channelId}:invite`, JSON.stringify(invite), {
+        env.BOIBIBLE_SHARES.put(`inv:${shortCode}`, JSON.stringify(invite), {
           expirationTtl: INVITE_TTL
         })
       ]);
 
       console.log(JSON.stringify({ event: 'channel_created', channelId, creatorRole }));
       const payload = creatorRole === 'pastor'
-        ? { channelId, pastorToken, inviteCode, expiresInSeconds: INVITE_TTL }
-        : { channelId, ownerToken, inviteCode, expiresInSeconds: INVITE_TTL };
+        ? { channelId, pastorToken, shortCode, inviteCode: shortCode, expiresInSeconds: INVITE_TTL }
+        : { channelId, ownerToken, shortCode, inviteCode: shortCode, expiresInSeconds: INVITE_TTL };
       return jsonResponse(
         request,
         payload,
         201,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
+    // Peek short one-time invite (does not burn or expose token)
+    const peekInviteMatch = url.pathname.match(/^\/invite\/([a-z0-9]{5,12})$/);
+    if (request.method === 'GET' && peekInviteMatch) {
+      const shortCode = peekInviteMatch[1];
+      const rawInvite = await env.BOIBIBLE_SHARES.get(`inv:${shortCode}`);
+      if (!rawInvite) {
+        return jsonResponse(request, { error: 'Invite link expired or already used' }, 404);
+      }
+      let invite;
+      try {
+        invite = JSON.parse(rawInvite);
+      } catch {
+        return jsonResponse(request, { error: 'Invalid invite record' }, 500);
+      }
+      return jsonResponse(
+        request,
+        { inviteRole: invite.inviteRole || 'pastor', metaEnc: invite.metaEnc || null },
+        200,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
+    // Claim & burn short one-time invite
+    const claimShortMatch = url.pathname.match(/^\/invite\/([a-z0-9]{5,12})\/claim$/);
+    if (request.method === 'POST' && claimShortMatch) {
+      const shortCode = claimShortMatch[1];
+      const rawInvite = await env.BOIBIBLE_SHARES.get(`inv:${shortCode}`);
+      if (!rawInvite) {
+        return jsonResponse(request, { error: 'Invite link expired or already used' }, 404);
+      }
+      let invite;
+      try {
+        invite = JSON.parse(rawInvite);
+      } catch {
+        return jsonResponse(request, { error: 'Invalid invite record' }, 500);
+      }
+
+      // Immediately burn the invite so it can never be reused
+      await env.BOIBIBLE_SHARES.delete(`inv:${shortCode}`);
+
+      console.log(JSON.stringify({ event: 'channel_claimed', channelId: invite.channelId, role: invite.inviteRole || 'pastor' }));
+      const claimPayload = invite.ownerToken
+        ? { channelId: invite.channelId, ownerToken: invite.ownerToken, role: 'acolyte' }
+        : { channelId: invite.channelId, pastorToken: invite.pastorToken, role: 'pastor' };
+      return jsonResponse(
+        request,
+        claimPayload,
+        200,
         { 'Cache-Control': 'no-store' }
       );
     }
