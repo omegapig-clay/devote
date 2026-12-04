@@ -6,7 +6,7 @@
  * own edits, custom prayers, reflections, or confessions.
  */
 window.BOIBIBLE_BASE = {
-  version: 4,
+  version: 5,
 
   prayers: [
     {
@@ -32,7 +32,30 @@ window.BOIBIBLE_BASE = {
       active: true,
       isBase: true,
       isPlaceholder: false
-    }
+    },  
+    {
+      id: 'base-prayer-2',
+      title: 'A fags Pride',
+      tag: 'Humility',
+      assignedBy: 'pigClay',
+      Body:
+        body: `Dear Lord,
+
+Please accept this faggots humble apology for being proud of its nature. It understands that being prideful is an deadly sin and weak faggots should not tempt themselves with such sins. 
+
+Faggots should hold their head high, not in pride, but out of respect for Men.
+
+Instead may contentment and a the strong need to serve guide it deeper into submission.
+
+It knows no better peace than to be on its knees, praying, and worshipping the Men who stand above it.
+
+Not out of pride, but out of duty and the need to please the Men in its life.
+
+Keep it below you, strip it of its pride, and make it pure.
+
+Amen`
+     
+     }
   ],
 
   affirmations: [
