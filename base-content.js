@@ -34,7 +34,7 @@ window.BOIBIBLE_BASE = {
       isPlaceholder: false
     },  
     {
-      id: 'base-prayer-4',
+      id: 'base-prayer-2',
       title: 'A fags Pride',
       tag: 'Humility',
       assignedBy: 'pigClay',
@@ -61,7 +61,7 @@ Amen`,
   affirmations: [
     {
       id: 'base-aff-1',
-      text: 'This pig owns its mistakes and strives to serve better',
+      text: 'This faggot owns its mistakes and strives to serve better',
       tag: 'Accountability',
       targetReps: 5,
       active: true,
@@ -70,7 +70,7 @@ Amen`,
     },
     {
       id: 'base-aff-2',
-      text: 'Discipline brings this pig peace, structure sets its mind free',
+      text: 'Discipline brings it peace, structure sets its mind free',
       tag: 'Discipline',
       targetReps: 5,
       active: true,

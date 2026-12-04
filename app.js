@@ -10,23 +10,23 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=101';
+} from './js/crypto.js?v=102';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=101';
-import { createRitualController } from './js/ritual.js?v=101';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=101';
-import { renderQrToCanvas } from './js/qr.js?v=101';
-import { createGuideController } from './js/guide.js?v=101';
+} from './js/reminders.js?v=102';
+import { createRitualController } from './js/ritual.js?v=102';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=102';
+import { renderQrToCanvas } from './js/qr.js?v=102';
+import { createGuideController } from './js/guide.js?v=102';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=101';
+} from './js/voice.js?v=102';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
