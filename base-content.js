@@ -34,11 +34,10 @@ window.BOIBIBLE_BASE = {
       isPlaceholder: false
     },  
     {
-      id: 'base-prayer-2',
+      id: 'base-prayer-4',
       title: 'A fags Pride',
       tag: 'Humility',
       assignedBy: 'pigClay',
-      Body:
         body: `Dear Lord,
 
 Please accept this faggots humble apology for being proud of its nature. It understands that being prideful is an deadly sin and weak faggots should not tempt themselves with such sins. 
@@ -53,8 +52,9 @@ Not out of pride, but out of duty and the need to please the Men in its life.
 
 Keep it below you, strip it of its pride, and make it pure.
 
-Amen`
+Amen`,
      
+      isBase: true
      }
   ],
 
