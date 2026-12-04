@@ -1,7 +1,7 @@
 // Zero-Knowledge Phone <-> Laptop Device Sync (AES-GCM on Cloudflare KV)
 // PIN hash stays strictly per-device and is never uploaded or overwritten.
 
-import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=94';
+import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=95';
 
 const SYNC_CREDS_KEY = 'devote_device_sync_v1';
 
@@ -24,7 +24,9 @@ export function saveSyncCreds(creds) {
 }
 
 export function parseSyncKeyString(input) {
-  const clean = String(input || '').trim().replace(/^.*#sync=/i, '');
+  let raw = String(input || '').trim();
+  try { raw = decodeURIComponent(raw); } catch {}
+  const clean = raw.replace(/^.*#sync=/i, '').split(/[\s?#]/)[0];
   const parts = clean.split('.');
   if (parts.length !== 3) return null;
   const syncId = parts[0].replace(/[^a-z0-9]/gi, '').toLowerCase();
@@ -279,17 +281,62 @@ export function createDeviceSyncController({ apiUrl, getState, applyMergedState,
       showToast('Invalid Sync Key or link.');
       return false;
     }
-    saveSyncCreds({ ...parsed, lastSyncedAt: null });
-    const ok = await pullAndMerge(false);
-    if (ok) {
-      showToast('Device linked & synced!');
-      onUIUpdate();
-      return true;
+    const prevCreds = loadSyncCreds();
+    // Wait briefly if a background sync is finishing so we never race with isSyncing
+    const waitStart = Date.now();
+    while (isSyncing && Date.now() - waitStart < 4000) {
+      await new Promise((r) => setTimeout(r, 120));
     }
-    saveSyncCreds(null);
-    onUIUpdate();
-    showToast('Could not link device — verify the Sync Key.');
-    return false;
+    isSyncing = true;
+    try {
+      const res = await fetch(`${apiUrl}/sync/${parsed.syncId}`, {
+        headers: { 'X-Channel-Token': parsed.syncToken }
+      });
+      if (res.status === 404) {
+        showToast('Sync vault expired or was disabled — re-enable Device Sync on your other device.');
+        return false;
+      }
+      if (res.status === 403) {
+        showToast('Invalid Sync Key.');
+        return false;
+      }
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Could not reach sync server.');
+        return false;
+      }
+      const json = await res.json();
+      let needsPushBack = Boolean(json.empty);
+      if (!json.empty && json.ct && json.iv) {
+        let decrypted = null;
+        try {
+          decrypted = await decryptFromShare(json.ct, json.iv, parsed.key);
+        } catch {
+          showToast('Sync Key could not decrypt vault — verify the Sync Key.');
+          return false;
+        }
+        if (decrypted && decrypted.state) {
+          const merged = mergeDeviceStates(getState(), decrypted.state);
+          applyMergedState(merged);
+          needsPushBack = stripPinForCompare(merged) !== stripPinForCompare(decrypted.state);
+        }
+      }
+      saveSyncCreds({ ...parsed, lastSyncedAt: Date.now() });
+      onUIUpdate();
+      isSyncing = false;
+      if (needsPushBack) {
+        await push(false);
+      }
+      showToast('Device linked & synced!');
+      return true;
+    } catch {
+      saveSyncCreds(prevCreds);
+      onUIUpdate();
+      showToast('Could not reach sync server — check your connection.');
+      return false;
+    } finally {
+      isSyncing = false;
+    }
   }
 
   async function disableAndWipe() {

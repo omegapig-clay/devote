@@ -10,23 +10,23 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=94';
+} from './js/crypto.js?v=95';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=94';
-import { createRitualController } from './js/ritual.js?v=94';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=94';
-import { renderQrToCanvas } from './js/qr.js?v=94';
-import { createGuideController } from './js/guide.js?v=94';
+} from './js/reminders.js?v=95';
+import { createRitualController } from './js/ritual.js?v=95';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=95';
+import { renderQrToCanvas } from './js/qr.js?v=95';
+import { createGuideController } from './js/guide.js?v=95';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=94';
+} from './js/voice.js?v=95';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -2927,11 +2927,16 @@ import {
     if (!hash) return;
     if (hash.startsWith('#sync=')) {
       const parsed = parseSyncKeyString(hash);
-      history.replaceState(null, '', window.location.pathname + window.location.search);
       if (parsed && deviceSync) {
         if (confirm('Link this device to your encrypted Devote Sync vault and merge your data?')) {
+          history.replaceState(null, '', window.location.pathname + window.location.search);
           await deviceSync.linkWithKey(`${parsed.syncId}.${parsed.syncToken}.${parsed.key}`);
+        } else {
+          history.replaceState(null, '', window.location.pathname + window.location.search);
         }
+      } else {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        showToast('Invalid Sync link.');
       }
       return;
     }
@@ -6244,7 +6249,7 @@ import {
   renderAll();
   maybeFireLocalNotification();
   pollPastorInboxes();
-  if (deviceSync.isEnabled()) {
+  if (deviceSync.isEnabled() && !(window.location.hash || '').startsWith('#sync=')) {
     deviceSync.pullAndMerge(false);
   }
   lastUsageTick = Date.now();
