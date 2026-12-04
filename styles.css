@@ -3369,3 +3369,34 @@ code {
   color: var(--ink);
   font-weight: 600;
 }
+
+/* Role Approval Request Banner on Flock Card */
+.flock-pill.is-alert {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.flock-pill.is-alert .flock-pill-dot {
+  background: var(--accent);
+}
+
+.flock-role-request {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.flock-role-request-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}

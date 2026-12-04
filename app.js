@@ -10,23 +10,23 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=93';
+} from './js/crypto.js?v=94';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=93';
-import { createRitualController } from './js/ritual.js?v=93';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=93';
-import { renderQrToCanvas } from './js/qr.js?v=93';
-import { createGuideController } from './js/guide.js?v=93';
+} from './js/reminders.js?v=94';
+import { createRitualController } from './js/ritual.js?v=94';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=94';
+import { renderQrToCanvas } from './js/qr.js?v=94';
+import { createGuideController } from './js/guide.js?v=94';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=93';
+} from './js/voice.js?v=94';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -2037,11 +2037,32 @@ import {
     const roleWrap = document.getElementById('role-select-wrap');
     const roleLock = document.getElementById('role-acolyte-lock');
     const roleSelect = document.getElementById('select-role');
+    const roleDesc = document.getElementById('role-setting-desc');
+    const unlockBtn = document.getElementById('btn-unlock-pastor-role');
     if (roleWrap && roleLock && roleSelect) {
       const isAcolyteOnly = role === 'acolyte';
+      const hasLinkedPastor = (state.pastorLinks || []).length > 0;
+      const isPendingApproval = state.settings.roleRequest?.status === 'pending';
       roleWrap.hidden = isAcolyteOnly;
       roleLock.hidden = !isAcolyteOnly;
       roleSelect.value = role;
+      if (isAcolyteOnly && unlockBtn) {
+        if (hasLinkedPastor) {
+          unlockBtn.textContent = isPendingApproval ? 'Cancel Request' : 'Request Pastor Mode';
+          if (roleDesc) {
+            roleDesc.textContent = isPendingApproval
+              ? 'Waiting for your Pastor to approve switching to Pastor or Both mode.'
+              : 'Switching to Pastor or Both mode requires approval from your current Pastor.';
+          }
+        } else {
+          unlockBtn.textContent = 'Unlock Pastor Mode';
+          if (roleDesc) {
+            roleDesc.textContent = 'Choose your workspace layout (Acolyte, Pastor, or Both).';
+          }
+        }
+      } else if (roleDesc) {
+        roleDesc.textContent = 'Choose your workspace layout (Acolyte, Pastor, or Both).';
+      }
     }
 
     const nameInput = document.getElementById('input-user-name');
@@ -3977,6 +3998,9 @@ import {
       weekUsage,
       reflection: link.shareReflections !== false ? String(checkin.note || '').slice(0, 800) : null,
       confessions: sharedConfessions,
+      roleRequest: state.settings.roleRequest?.status === 'pending'
+        ? { requestedAt: state.settings.roleRequest.requestedAt || Date.now() }
+        : null,
       syncedAt: Date.now()
     };
   }
@@ -4068,6 +4092,24 @@ import {
               }).catch(() => {});
               continue;
             }
+            if (data && data.kind === 'role_approval') {
+              const approver = (data.assignedBy || link.pastorAlias || 'Your Pastor').trim();
+              state.settings.roleRequest = null;
+              if (data.approved === true) {
+                state.settings.role = 'both';
+                state.settings.roleChosen = true;
+                state.settings.settingsUpdatedAt = Date.now();
+                showToast(`${approver} approved Pastor Mode. You can now switch roles in Settings.`);
+              } else {
+                showToast(`${approver} declined your Pastor Mode request.`);
+              }
+              profileUpdated = true;
+              fetch(`${SHARE_API_URL}/channel/${link.channelId}/inbox/${item.id}`, {
+                method: 'DELETE',
+                headers: { 'X-Channel-Token': link.ownerToken }
+              }).catch(() => {});
+              continue;
+            }
             if (data && data.kind) {
               if (data.assignedBy && link.pastorAlias === 'Pending Pastor') {
                 link.pastorAlias = String(data.assignedBy).trim().slice(0, 40);
@@ -4089,7 +4131,11 @@ import {
 
     if (profileUpdated) {
       saveState();
+      applyRoleLayout();
+      syncSettingsUI();
+      renderAll();
       renderPastorLinks();
+      schedulePastorSync();
     }
 
     pastorInboxItems = collected.sort((a, b) => b.createdAt - a.createdAt);
@@ -4243,6 +4289,9 @@ import {
 
     recordDeletedId(channelId);
     state.pastorLinks = state.pastorLinks.filter((l) => l.channelId !== channelId);
+    if (state.pastorLinks.length === 0 && state.settings.roleRequest) {
+      state.settings.roleRequest = null;
+    }
     // Strip this pastor from any confession's sharedPastorIds
     state.confessions.forEach((c) => {
       if (Array.isArray(c.sharedPastorIds)) {
@@ -4276,6 +4325,11 @@ import {
   async function claimPendingPastorInvite(event) {
     event.preventDefault();
     if (!pendingPastorInvite) return;
+    if (getAppRole() === 'acolyte' && (state.pastorLinks || []).length > 0) {
+      showToast('Your current Pastor must approve Pastor Mode in Settings before you can add Acolytes.');
+      closePastorInviteModal();
+      return;
+    }
     const acolyteAlias = document.getElementById('input-accept-acolyte-alias').value.trim() || 'Acolyte';
     const myPastorName = document.getElementById('input-accept-my-pastor-name').value.trim() || 'Pastor';
     const btn = document.getElementById('btn-confirm-pastor-invite');
@@ -4573,6 +4627,47 @@ import {
     }
     renderFlockPage();
     renderPastorConfessions();
+  }
+
+  async function respondToRoleRequest(channelId, approved) {
+    const f = (state.flockLinks || []).find((x) => x.channelId === channelId);
+    if (!f) return;
+    try {
+      const enc = await encryptWithKey(
+        {
+          kind: 'role_approval',
+          approved: Boolean(approved),
+          assignedBy: f.myPastorName || state.settings?.userName?.trim() || 'Pastor',
+          sentAt: Date.now()
+        },
+        f.key
+      );
+      if (!enc) return;
+      const res = await fetch(`${SHARE_API_URL}/channel/${channelId}/inbox`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Channel-Token': f.pastorToken
+        },
+        body: JSON.stringify(enc)
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.error || 'Could not send response. Check your connection.');
+        return;
+      }
+      const cached = flockStatusCache.get(channelId);
+      if (cached?.status) {
+        cached.status.roleRequest = null;
+      }
+      renderFlockList();
+      renderFlockPage();
+      showToast(approved
+        ? `Approved Pastor Mode for ${f.acolyteAlias}.`
+        : `Declined Pastor Mode request for ${f.acolyteAlias}.`);
+    } catch {
+      showToast('Could not send response. Check your connection.');
+    }
   }
 
   function removeFlockMember(channelId) {
@@ -5061,6 +5156,7 @@ import {
           <span class="flock-pill${goalMet ? ' is-done' : ''}">
             <span class="flock-pill-dot"></span>${escapeHtml(calText)}
           </span>
+          ${s.roleRequest ? '<span class="flock-pill is-alert"><span class="flock-pill-dot"></span>Role Request</span>' : ''}
         `;
 
         const weekArr = Array.isArray(s.weekUsage) ? s.weekUsage : [];
@@ -5130,7 +5226,20 @@ import {
 
         const dayServiceSuffix = dayServices > 0 ? ` · ${dayServices} service${dayServices === 1 ? '' : 's'}` : '';
 
+        const roleReqBannerHtml = s.roleRequest
+          ? `
+            <div class="flock-role-request">
+              <span><strong>${escapeHtml(f.acolyteAlias)}</strong> requested approval to unlock Pastor Mode.</span>
+              <div class="flock-role-request-btns">
+                <button class="primary-btn btn-sm" data-role-approve="true" type="button">Approve</button>
+                <button class="ghost-btn btn-sm" data-role-approve="false" type="button">Decline</button>
+              </div>
+            </div>
+          `
+          : '';
+
         detailsHtml = `
+          ${roleReqBannerHtml}
           <div class="flock-selected-day-bar">
             <strong>${escapeHtml(dayLabelText)}</strong>
             <span class="pastor-link-meta">${escapeHtml(dayUsageText)} · ${dayVerseReps} verse rep${dayVerseReps === 1 ? '' : 's'}${escapeHtml(dayServiceSuffix)}</span>
@@ -5208,6 +5317,9 @@ import {
         if (conf) {
           btn.addEventListener('click', () => openAssignAcolyteModal(f.channelId, 'penance', conf));
         }
+      });
+      card.querySelectorAll('[data-role-approve]').forEach((btn) => {
+        btn.addEventListener('click', () => respondToRoleRequest(f.channelId, btn.dataset.roleApprove === 'true'));
       });
       card.querySelector('[data-action="remove-flock"]').addEventListener('click', () => removeFlockMember(f.channelId));
 
@@ -5809,7 +5921,27 @@ import {
       showToast(`Role switched to ${state.settings.role === 'both' ? 'Both' : state.settings.role === 'pastor' ? 'Pastor' : 'Acolyte'}.`);
     });
 
-    document.getElementById('btn-unlock-pastor-role')?.addEventListener('click', () => {
+    document.getElementById('btn-unlock-pastor-role')?.addEventListener('click', async () => {
+      const hasLinkedPastor = (state.pastorLinks || []).length > 0;
+      if (hasLinkedPastor) {
+        const isPending = state.settings.roleRequest?.status === 'pending';
+        if (isPending) {
+          state.settings.roleRequest = null;
+          saveState();
+          syncSettingsUI();
+          syncAllPastorChannels(false);
+          showToast('Pastor Mode request cancelled.');
+          return;
+        }
+        if (confirm('Send a request to your current Pastor to approve switching to Pastor or Both mode?')) {
+          state.settings.roleRequest = { requestedAt: Date.now(), status: 'pending' };
+          saveState();
+          syncSettingsUI();
+          await syncAllPastorChannels(false);
+          showToast('Request sent to your Pastor for approval.');
+        }
+        return;
+      }
       if (confirm('Pastor Mode is meant for those overseeing a Flock. Are you authorized to enable Pastor Mode?')) {
         state.settings.role = 'both';
         state.settings.roleChosen = true;
