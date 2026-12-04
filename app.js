@@ -10,23 +10,23 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=102';
+} from './js/crypto.js?v=103';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=102';
-import { createRitualController } from './js/ritual.js?v=102';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=102';
-import { renderQrToCanvas } from './js/qr.js?v=102';
-import { createGuideController } from './js/guide.js?v=102';
+} from './js/reminders.js?v=103';
+import { createRitualController } from './js/ritual.js?v=103';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=103';
+import { renderQrToCanvas } from './js/qr.js?v=103';
+import { createGuideController } from './js/guide.js?v=103';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=102';
+} from './js/voice.js?v=103';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -3943,12 +3943,53 @@ import {
     return { count, daysInMonth };
   }
 
+  function filterPrayersReadForPastor(entry, rawTitles, link) {
+    const titles = Array.isArray(rawTitles) ? rawTitles : [];
+    if (titles.length === 0) return [];
+    const links = state.pastorLinks || [];
+    const hasMultiplePastors = links.length > 1;
+    const myPastorNorm = String(link.pastorAlias || '').trim().toLowerCase();
+    const otherPastorNames = new Set(
+      links
+        .filter((l) => l.channelId !== link.channelId)
+        .map((l) => String(l.pastorAlias || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+
+    const isVisible = (prayer) => {
+      if (!prayer) return true;
+      if (prayer.isBase) return true;
+      if (prayer.assignedChannelId) {
+        return prayer.assignedChannelId === link.channelId;
+      }
+      if (!hasMultiplePastors) return true;
+      const assignedNorm = String(prayer.assignedBy || '').trim().toLowerCase();
+      if (!assignedNorm) return true;
+      if (myPastorNorm && assignedNorm === myPastorNorm) return true;
+      if (otherPastorNames.has(assignedNorm)) return false;
+      return false;
+    };
+
+    const readIds = Array.isArray(entry?.prayersReadIds) ? entry.prayersReadIds : [];
+    return titles.filter((title, idx) => {
+      let match = null;
+      if (readIds[idx]) {
+        match = (state.prayers || []).find((p) => p.id === readIds[idx]) || null;
+      }
+      if (!match) {
+        match = (state.prayers || []).find((p) => p.title === title) || null;
+      }
+      return isVisible(match);
+    });
+  }
+
   function buildStatusPayloadForPastor(link) {
     const todayKey = getTodayKey();
     const checkin = state.checkins[todayKey] || {};
-    const prayersRead = Array.isArray(checkin.prayersRead) && checkin.prayersRead.length > 0
+    const rawPrayersRead = Array.isArray(checkin.prayersRead) && checkin.prayersRead.length > 0
       ? checkin.prayersRead
       : (checkin.checked && checkin.prayerTitle ? [checkin.prayerTitle] : []);
+    const prayersRead = filterPrayersReadForPastor(checkin, rawPrayersRead, link);
 
     const todayMantra = getDisplayedTodayMantra();
     const mantraMap = state.mantraProgress[todayKey] || {};
@@ -3981,7 +4022,7 @@ import {
         state: isFuture ? 'future' : (sec >= goalSec ? 'goal' : (sec > 0 ? 'partial' : 'none')),
         usageSec: sec,
         prayed: Boolean(dayBreakdown.entry.checked),
-        prayersRead: dayBreakdown.prayersRead,
+        prayersRead: filterPrayersReadForPastor(dayBreakdown.entry, dayBreakdown.prayersRead, link),
         servicesCompleted: Number(dayBreakdown.entry.servicesCompleted) || 0,
         verseReps: dayVerse.totalReps,
         versesCompleted: dayVerse.versesCompleted,
@@ -4190,6 +4231,7 @@ import {
         title: String(d.title || 'Assigned Prayer').slice(0, 100),
         tag: String(d.tag || 'Assigned').slice(0, 32),
         assignedBy,
+        assignedChannelId: entry.channelId,
         body: String(d.body).slice(0, 5000),
         active: true,
         createdAt: Date.now(),
@@ -4201,6 +4243,7 @@ import {
         id: generateId('aff'),
         tag: String(d.tag || 'Verse').slice(0, 32),
         assignedBy,
+        assignedChannelId: entry.channelId,
         text: String(d.body).slice(0, 500),
         targetReps: Math.max(1, Math.min(50, Number(d.targetReps) || 5)),
         active: true,
