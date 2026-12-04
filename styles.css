@@ -3054,6 +3054,11 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+.role-acolyte-lock .ghost-btn {
+  white-space: nowrap;
 }
 
 .role-onboarding-body {

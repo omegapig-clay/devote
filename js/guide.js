@@ -75,7 +75,7 @@ const FULL_GUIDE_SECTIONS = [
     items: [
       '<strong>Today\'s Prayer &amp; Verse:</strong> Devote picks a prayer and verse from your active Library each day. Mark prayers read as you go, or tap a verse to count your daily reps.',
       '<strong>Guided Daily Service:</strong> Tap <em>Begin Service</em> for a quiet, five-step flow (Stillness, Prayer, Verse recitation, Examination, and Seal). Running a second Service on the same day automatically rotates to an unread prayer when available.',
-      '<strong>Quiet Reading Mode:</strong> Tap <em>Read Quietly</em> on any prayer for a distraction-free, full-screen page.'
+      '<strong>Quiet Mode:</strong> Tap <em>Quiet Mode</em> on any prayer for a distraction-free, full-screen page.'
     ]
   },
   {
