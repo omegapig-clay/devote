@@ -10,23 +10,23 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=97';
+} from './js/crypto.js?v=98';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=97';
-import { createRitualController } from './js/ritual.js?v=97';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=97';
-import { renderQrToCanvas } from './js/qr.js?v=97';
-import { createGuideController } from './js/guide.js?v=97';
+} from './js/reminders.js?v=98';
+import { createRitualController } from './js/ritual.js?v=98';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=98';
+import { renderQrToCanvas } from './js/qr.js?v=98';
+import { createGuideController } from './js/guide.js?v=98';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=97';
+} from './js/voice.js?v=98';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -2927,16 +2927,34 @@ import {
     if (!hash) return;
     if (hash.startsWith('#sync=')) {
       const parsed = parseSyncKeyString(hash);
-      if (parsed && deviceSync) {
-        if (confirm('Link this device to your encrypted Devote Sync vault and merge your data?')) {
-          history.replaceState(null, '', window.location.pathname + window.location.search);
-          await deviceSync.linkWithKey(`${parsed.syncId}.${parsed.syncToken}.${parsed.key}`);
-        } else {
-          history.replaceState(null, '', window.location.pathname + window.location.search);
-        }
+      history.replaceState(null, '', window.location.pathname + window.location.search);
+      if (!parsed || !deviceSync) {
+        return;
+      }
+      const existing = deviceSync.getCreds();
+      if (existing && existing.syncId === parsed.syncId) {
+        // Already linked to this exact sync vault — silently ignore stale URL hash
+        return;
+      }
+      let ignored = [];
+      try {
+        ignored = JSON.parse(localStorage.getItem('devote_ignored_sync_ids') || '[]');
+        if (!Array.isArray(ignored)) ignored = [];
+      } catch { ignored = []; }
+      if (ignored.includes(parsed.syncId)) {
+        return;
+      }
+      const rememberIgnored = () => {
+        try {
+          const next = Array.from(new Set([...ignored, parsed.syncId])).slice(-30);
+          localStorage.setItem('devote_ignored_sync_ids', JSON.stringify(next));
+        } catch {}
+      };
+      if (confirm('Link this device to your encrypted Devote Sync vault and merge your data?')) {
+        const ok = await deviceSync.linkWithKey(`${parsed.syncId}.${parsed.syncToken}.${parsed.key}`);
+        if (!ok) rememberIgnored();
       } else {
-        history.replaceState(null, '', window.location.pathname + window.location.search);
-        showToast('Invalid Sync link.');
+        rememberIgnored();
       }
       return;
     }
