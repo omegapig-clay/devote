@@ -44,7 +44,7 @@ Please accept this faggots humble apology for being proud of its nature. It unde
 
 Faggots should hold their head high, not in pride, but out of respect for Men.
 
-Instead may contentment and a the strong need to serve guide it deeper into submission.
+Instead may contentment and the strong need to serve guide it deeper into submission.
 
 It knows no better peace than to be on its knees, praying, and worshipping the Men who stand above it.
 
