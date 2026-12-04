@@ -10,23 +10,23 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=92';
+} from './js/crypto.js?v=93';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=92';
-import { createRitualController } from './js/ritual.js?v=92';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=92';
-import { renderQrToCanvas } from './js/qr.js?v=92';
-import { createGuideController } from './js/guide.js?v=92';
+} from './js/reminders.js?v=93';
+import { createRitualController } from './js/ritual.js?v=93';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=93';
+import { renderQrToCanvas } from './js/qr.js?v=93';
+import { createGuideController } from './js/guide.js?v=93';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=92';
+} from './js/voice.js?v=93';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -5216,11 +5216,16 @@ import {
   }
 
   function switchPastorTab(tab) {
-    activePastorTab = tab === 'flock' ? 'flock' : 'pastors';
+    const isAcolyteOnly = getAppRole() === 'acolyte';
+    activePastorTab = !isAcolyteOnly && tab === 'flock' ? 'flock' : 'pastors';
+    const subtabs = document.querySelector('#pastor-modal .pastor-subtabs');
     const tabMine = document.getElementById('pastor-tab-mine');
     const tabFlock = document.getElementById('pastor-tab-flock');
     const panelMine = document.getElementById('pastor-panel-mine');
     const panelFlock = document.getElementById('pastor-panel-flock');
+
+    if (subtabs) subtabs.hidden = isAcolyteOnly;
+    if (tabFlock) tabFlock.hidden = isAcolyteOnly;
 
     tabMine.classList.toggle('is-active', activePastorTab === 'pastors');
     tabFlock.classList.toggle('is-active', activePastorTab === 'flock');
@@ -5244,9 +5249,10 @@ import {
   }
 
   function openPastorModal(preferredTab = null) {
-    const defaultTab =
-      preferredTab ||
-      (state.flockLinks.length > 0 && state.pastorLinks.length === 0 ? 'flock' : 'pastors');
+    const isAcolyteOnly = getAppRole() === 'acolyte';
+    const defaultTab = isAcolyteOnly
+      ? 'pastors'
+      : (preferredTab || (state.flockLinks.length > 0 && state.pastorLinks.length === 0 ? 'flock' : 'pastors'));
     document.getElementById('pastor-invite-create').hidden = true;
     document.getElementById('pastor-invite-result').hidden = true;
     document.getElementById('pastor-modal').hidden = false;
