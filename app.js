@@ -10,23 +10,23 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=95';
+} from './js/crypto.js?v=96';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=95';
-import { createRitualController } from './js/ritual.js?v=95';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=95';
-import { renderQrToCanvas } from './js/qr.js?v=95';
-import { createGuideController } from './js/guide.js?v=95';
+} from './js/reminders.js?v=96';
+import { createRitualController } from './js/ritual.js?v=96';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=96';
+import { renderQrToCanvas } from './js/qr.js?v=96';
+import { createGuideController } from './js/guide.js?v=96';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=95';
+} from './js/voice.js?v=96';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -3980,7 +3980,7 @@ import {
         id: c.id,
         category: c.category || 'Confession',
         status: c.status || 'carried',
-        body: String(c.body || '').slice(0, 600),
+        body: String(c.body || '').slice(0, 2500),
         penance: String(c.penance || '').slice(0, 200),
         penanceDone: Boolean(c.penanceDone),
         createdAt: c.createdAt || Date.now()
@@ -5026,7 +5026,7 @@ import {
           </div>
           <span class="confession-time">${escapeHtml(formatTimestamp(conf.createdAt))}</span>
         </div>
-        <p class="prayer-item-preview">${escapeHtml(conf.body)}</p>
+        <p class="confession-body">${escapeHtml(conf.body)}</p>
         ${conf.penance ? `<p class="setting-desc" style="margin: 0;"><strong>Penance:</strong> ${escapeHtml(conf.penance)} (${conf.penanceDone ? 'Done ✓' : 'Pending'})</p>` : ''}
         <div class="prayer-item-actions">
           <span></span>
