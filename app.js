@@ -10,23 +10,23 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=105';
+} from './js/crypto.js?v=106';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=105';
-import { createRitualController } from './js/ritual.js?v=105';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=105';
-import { renderQrToCanvas } from './js/qr.js?v=105';
-import { createGuideController } from './js/guide.js?v=105';
+} from './js/reminders.js?v=106';
+import { createRitualController } from './js/ritual.js?v=106';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=106';
+import { renderQrToCanvas } from './js/qr.js?v=106';
+import { createGuideController } from './js/guide.js?v=106';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=105';
+} from './js/voice.js?v=106';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -2053,10 +2053,11 @@ import {
       if (isLockedRole && unlockBtn) {
         if (hasLinkedPastor) {
           const nextRoleLabel = role === 'both' ? 'Pastor' : 'Disciple';
+          const reqPastorName = state.settings.roleRequest?.pastorAlias || 'your Pastor';
           unlockBtn.textContent = isPendingApproval ? 'Cancel Request' : `Request ${nextRoleLabel} Role`;
           if (roleDesc) {
             roleDesc.textContent = isPendingApproval
-              ? `Waiting for your Pastor to approve upgrading to ${nextRoleLabel}.`
+              ? `Waiting for ${reqPastorName} to approve upgrading to ${nextRoleLabel}.`
               : `Upgrading to ${nextRoleLabel} requires approval from your current Pastor.`;
           }
         } else {
@@ -4067,7 +4068,10 @@ import {
       weekUsage,
       reflection: link.shareReflections !== false ? String(checkin.note || '').slice(0, 800) : null,
       confessions: sharedConfessions,
-      roleRequest: state.settings.roleRequest?.status === 'pending'
+      roleRequest: (
+        state.settings.roleRequest?.status === 'pending' &&
+        (!state.settings.roleRequest.pastorChannelId || state.settings.roleRequest.pastorChannelId === link.channelId)
+      )
         ? {
             targetRole: state.settings.roleRequest.targetRole || (getAppRole() === 'both' ? 'pastor' : 'both'),
             requestedAt: state.settings.roleRequest.requestedAt || Date.now()
@@ -4365,7 +4369,10 @@ import {
 
     recordDeletedId(channelId);
     state.pastorLinks = state.pastorLinks.filter((l) => l.channelId !== channelId);
-    if (state.pastorLinks.length === 0 && state.settings.roleRequest) {
+    if (
+      state.settings.roleRequest &&
+      (state.pastorLinks.length === 0 || state.settings.roleRequest.pastorChannelId === channelId)
+    ) {
       state.settings.roleRequest = null;
     }
     // Strip this pastor from any confession's sharedPastorIds
@@ -6002,9 +6009,67 @@ import {
       showToast(`Role switched to ${state.settings.role === 'both' ? 'Disciple' : state.settings.role === 'pastor' ? 'Pastor' : 'Acolyte'}.`);
     });
 
+    async function submitRoleUpgradeRequest(targetRole, pastorLink) {
+      const targetLabel = targetRole === 'pastor' ? 'Pastor' : 'Disciple';
+      const pastorName = pastorLink?.pastorAlias || 'your Pastor';
+      state.settings.roleRequest = {
+        targetRole,
+        pastorChannelId: pastorLink?.channelId || null,
+        pastorAlias: pastorName,
+        requestedAt: Date.now(),
+        status: 'pending'
+      };
+      saveState();
+      syncSettingsUI();
+      if (pastorLink) {
+        await syncPastorChannel(pastorLink);
+        saveState();
+      } else {
+        await syncAllPastorChannels(false);
+      }
+      showToast(`Request for ${targetLabel} role sent to ${pastorName}.`);
+    }
+
+    function openRoleRequestPastorModal(targetRole) {
+      const modal = document.getElementById('role-request-pastor-modal');
+      const heading = document.getElementById('role-request-pastor-heading');
+      const desc = document.getElementById('role-request-pastor-desc');
+      const list = document.getElementById('role-request-pastor-list');
+      if (!modal || !list) return;
+      const targetLabel = targetRole === 'pastor' ? 'Pastor' : 'Disciple';
+      if (heading) heading.textContent = `Request ${targetLabel} Role`;
+      if (desc) desc.textContent = `Choose which Pastor to ask for approval to become a ${targetLabel}:`;
+      list.innerHTML = '';
+      (state.pastorLinks || []).forEach((p) => {
+        const row = document.createElement('div');
+        row.className = 'send-acolyte-row';
+        row.innerHTML = `
+          <div>
+            <strong>${escapeHtml(p.pastorAlias || 'Pastor')}</strong>
+            <span class="pastor-link-meta">Your alias: ${escapeHtml(p.myAlias || 'Acolyte')}</span>
+          </div>
+          <button class="primary-btn btn-sm" type="button">Ask</button>
+        `;
+        row.querySelector('button').addEventListener('click', async () => {
+          modal.hidden = true;
+          await submitRoleUpgradeRequest(targetRole, p);
+        });
+        list.appendChild(row);
+      });
+      modal.hidden = false;
+    }
+
+    document.getElementById('btn-close-role-request-pastor')?.addEventListener('click', () => {
+      document.getElementById('role-request-pastor-modal').hidden = true;
+    });
+    document.getElementById('role-request-pastor-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'role-request-pastor-modal') e.target.hidden = true;
+    });
+
     document.getElementById('btn-unlock-pastor-role')?.addEventListener('click', async () => {
       const role = getAppRole();
-      const hasLinkedPastor = (state.pastorLinks || []).length > 0;
+      const pastors = state.pastorLinks || [];
+      const hasLinkedPastor = pastors.length > 0;
       if (hasLinkedPastor) {
         const targetRole = role === 'both' ? 'pastor' : 'both';
         const targetLabel = targetRole === 'pastor' ? 'Pastor' : 'Disciple';
@@ -6017,12 +6082,14 @@ import {
           showToast(`${targetLabel} role request cancelled.`);
           return;
         }
-        if (confirm(`Send a request to your current Pastor to approve upgrading to ${targetLabel}?`)) {
-          state.settings.roleRequest = { targetRole, requestedAt: Date.now(), status: 'pending' };
-          saveState();
-          syncSettingsUI();
-          await syncAllPastorChannels(false);
-          showToast(`Request for ${targetLabel} role sent to your Pastor.`);
+        if (pastors.length > 1) {
+          openRoleRequestPastorModal(targetRole);
+          return;
+        }
+        const onlyPastor = pastors[0];
+        const pastorName = onlyPastor?.pastorAlias || 'your current Pastor';
+        if (confirm(`Send a request to ${pastorName} to approve upgrading to ${targetLabel}?`)) {
+          await submitRoleUpgradeRequest(targetRole, onlyPastor);
         }
         return;
       }
@@ -6267,6 +6334,8 @@ import {
           closeConfessionReviewModal();
         } else if (!document.getElementById('penance-received-modal').hidden) {
           closePenanceReceivedModal();
+        } else if (!document.getElementById('role-request-pastor-modal').hidden) {
+          document.getElementById('role-request-pastor-modal').hidden = true;
         } else if (!document.getElementById('send-to-acolyte-modal').hidden) {
           document.getElementById('send-to-acolyte-modal').hidden = true;
         } else if (!document.getElementById('assign-acolyte-modal').hidden) {
