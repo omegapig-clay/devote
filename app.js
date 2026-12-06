@@ -10,23 +10,23 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=104';
+} from './js/crypto.js?v=105';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=104';
-import { createRitualController } from './js/ritual.js?v=104';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=104';
-import { renderQrToCanvas } from './js/qr.js?v=104';
-import { createGuideController } from './js/guide.js?v=104';
+} from './js/reminders.js?v=105';
+import { createRitualController } from './js/ritual.js?v=105';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=105';
+import { renderQrToCanvas } from './js/qr.js?v=105';
+import { createGuideController } from './js/guide.js?v=105';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=104';
+} from './js/voice.js?v=105';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -2036,26 +2036,31 @@ import {
     const role = getAppRole();
     const roleWrap = document.getElementById('role-select-wrap');
     const roleLock = document.getElementById('role-acolyte-lock');
+    const roleLockBadge = document.getElementById('role-lock-badge');
     const roleSelect = document.getElementById('select-role');
     const roleDesc = document.getElementById('role-setting-desc');
     const unlockBtn = document.getElementById('btn-unlock-pastor-role');
     if (roleWrap && roleLock && roleSelect) {
-      const isAcolyteOnly = role === 'acolyte';
       const hasLinkedPastor = (state.pastorLinks || []).length > 0;
+      const isLockedRole = role === 'acolyte' || (role === 'both' && hasLinkedPastor);
       const isPendingApproval = state.settings.roleRequest?.status === 'pending';
-      roleWrap.hidden = isAcolyteOnly;
-      roleLock.hidden = !isAcolyteOnly;
+      roleWrap.hidden = isLockedRole;
+      roleLock.hidden = !isLockedRole;
       roleSelect.value = role;
-      if (isAcolyteOnly && unlockBtn) {
+      if (roleLockBadge) {
+        roleLockBadge.textContent = role === 'both' ? 'Disciple' : 'Acolyte';
+      }
+      if (isLockedRole && unlockBtn) {
         if (hasLinkedPastor) {
-          unlockBtn.textContent = isPendingApproval ? 'Cancel Request' : 'Request Pastor Mode';
+          const nextRoleLabel = role === 'both' ? 'Pastor' : 'Disciple';
+          unlockBtn.textContent = isPendingApproval ? 'Cancel Request' : `Request ${nextRoleLabel} Role`;
           if (roleDesc) {
             roleDesc.textContent = isPendingApproval
-              ? 'Waiting for your Pastor to approve switching to Disciple or Pastor mode.'
-              : 'Switching to Disciple or Pastor mode requires approval from your current Pastor.';
+              ? `Waiting for your Pastor to approve upgrading to ${nextRoleLabel}.`
+              : `Upgrading to ${nextRoleLabel} requires approval from your current Pastor.`;
           }
         } else {
-          unlockBtn.textContent = 'Unlock Pastor Mode';
+          unlockBtn.textContent = 'Unlock Disciple / Pastor';
           if (roleDesc) {
             roleDesc.textContent = 'Choose your workspace layout (Acolyte, Disciple, or Pastor).';
           }
@@ -4063,7 +4068,10 @@ import {
       reflection: link.shareReflections !== false ? String(checkin.note || '').slice(0, 800) : null,
       confessions: sharedConfessions,
       roleRequest: state.settings.roleRequest?.status === 'pending'
-        ? { requestedAt: state.settings.roleRequest.requestedAt || Date.now() }
+        ? {
+            targetRole: state.settings.roleRequest.targetRole || (getAppRole() === 'both' ? 'pastor' : 'both'),
+            requestedAt: state.settings.roleRequest.requestedAt || Date.now()
+          }
         : null,
       syncedAt: Date.now()
     };
@@ -4158,14 +4166,16 @@ import {
             }
             if (data && data.kind === 'role_approval') {
               const approver = (data.assignedBy || link.pastorAlias || 'Your Pastor').trim();
+              const targetRole = data.targetRole === 'pastor' ? 'pastor' : 'both';
+              const targetLabel = targetRole === 'pastor' ? 'Pastor' : 'Disciple';
               state.settings.roleRequest = null;
               if (data.approved === true) {
-                state.settings.role = 'both';
+                state.settings.role = targetRole;
                 state.settings.roleChosen = true;
                 state.settings.settingsUpdatedAt = Date.now();
-                showToast(`${approver} approved Pastor Mode. You can now switch roles in Settings.`);
+                showToast(`${approver} approved your ${targetLabel} role.`);
               } else {
-                showToast(`${approver} declined your Pastor Mode request.`);
+                showToast(`${approver} declined your ${targetLabel} role request.`);
               }
               profileUpdated = true;
               fetch(`${SHARE_API_URL}/channel/${link.channelId}/inbox/${item.id}`, {
@@ -4695,14 +4705,17 @@ import {
     renderPastorConfessions();
   }
 
-  async function respondToRoleRequest(channelId, approved) {
+  async function respondToRoleRequest(channelId, approved, targetRole = 'both') {
     const f = (state.flockLinks || []).find((x) => x.channelId === channelId);
     if (!f) return;
+    const nextRole = targetRole === 'pastor' ? 'pastor' : 'both';
+    const nextLabel = nextRole === 'pastor' ? 'Pastor' : 'Disciple';
     try {
       const enc = await encryptWithKey(
         {
           kind: 'role_approval',
           approved: Boolean(approved),
+          targetRole: nextRole,
           assignedBy: f.myPastorName || state.settings?.userName?.trim() || 'Pastor',
           sentAt: Date.now()
         },
@@ -4729,8 +4742,8 @@ import {
       renderFlockList();
       renderFlockPage();
       showToast(approved
-        ? `Approved Pastor Mode for ${f.acolyteAlias}.`
-        : `Declined Pastor Mode request for ${f.acolyteAlias}.`);
+        ? `Approved ${nextLabel} role for ${f.acolyteAlias}.`
+        : `Declined ${nextLabel} role request for ${f.acolyteAlias}.`);
     } catch {
       showToast('Could not send response. Check your connection.');
     }
@@ -5292,13 +5305,15 @@ import {
 
         const dayServiceSuffix = dayServices > 0 ? ` · ${dayServices} service${dayServices === 1 ? '' : 's'}` : '';
 
+        const reqTargetRole = s.roleRequest?.targetRole === 'pastor' ? 'pastor' : 'both';
+        const reqTargetLabel = reqTargetRole === 'pastor' ? 'Pastor' : 'Disciple';
         const roleReqBannerHtml = s.roleRequest
           ? `
             <div class="flock-role-request">
-              <span><strong>${escapeHtml(f.acolyteAlias)}</strong> requested approval to unlock Pastor Mode.</span>
+              <span><strong>${escapeHtml(f.acolyteAlias)}</strong> requested approval for the <strong>${reqTargetLabel}</strong> role.</span>
               <div class="flock-role-request-btns">
-                <button class="primary-btn btn-sm" data-role-approve="true" type="button">Approve</button>
-                <button class="ghost-btn btn-sm" data-role-approve="false" type="button">Decline</button>
+                <button class="primary-btn btn-sm" data-role-approve="true" data-role-target="${reqTargetRole}" type="button">Approve</button>
+                <button class="ghost-btn btn-sm" data-role-approve="false" data-role-target="${reqTargetRole}" type="button">Decline</button>
               </div>
             </div>
           `
@@ -5385,7 +5400,7 @@ import {
         }
       });
       card.querySelectorAll('[data-role-approve]').forEach((btn) => {
-        btn.addEventListener('click', () => respondToRoleRequest(f.channelId, btn.dataset.roleApprove === 'true'));
+        btn.addEventListener('click', () => respondToRoleRequest(f.channelId, btn.dataset.roleApprove === 'true', btn.dataset.roleTarget || 'both'));
       });
       card.querySelector('[data-action="remove-flock"]').addEventListener('click', () => removeFlockMember(f.channelId));
 
@@ -5988,34 +6003,37 @@ import {
     });
 
     document.getElementById('btn-unlock-pastor-role')?.addEventListener('click', async () => {
+      const role = getAppRole();
       const hasLinkedPastor = (state.pastorLinks || []).length > 0;
       if (hasLinkedPastor) {
+        const targetRole = role === 'both' ? 'pastor' : 'both';
+        const targetLabel = targetRole === 'pastor' ? 'Pastor' : 'Disciple';
         const isPending = state.settings.roleRequest?.status === 'pending';
         if (isPending) {
           state.settings.roleRequest = null;
           saveState();
           syncSettingsUI();
           syncAllPastorChannels(false);
-          showToast('Pastor Mode request cancelled.');
+          showToast(`${targetLabel} role request cancelled.`);
           return;
         }
-        if (confirm('Send a request to your current Pastor to approve switching to Disciple or Pastor mode?')) {
-          state.settings.roleRequest = { requestedAt: Date.now(), status: 'pending' };
+        if (confirm(`Send a request to your current Pastor to approve upgrading to ${targetLabel}?`)) {
+          state.settings.roleRequest = { targetRole, requestedAt: Date.now(), status: 'pending' };
           saveState();
           syncSettingsUI();
           await syncAllPastorChannels(false);
-          showToast('Request sent to your Pastor for approval.');
+          showToast(`Request for ${targetLabel} role sent to your Pastor.`);
         }
         return;
       }
-      if (confirm('Pastor Mode is meant for those overseeing a Flock. Are you authorized to enable Pastor Mode?')) {
+      if (confirm('Disciple and Pastor roles are meant for those overseeing a Flock. Are you authorized to unlock them?')) {
         state.settings.role = 'both';
         state.settings.roleChosen = true;
         state.settings.settingsUpdatedAt = Date.now();
         saveState();
         applyRoleLayout();
         renderAll();
-        showToast('Pastor Mode unlocked. You can choose Disciple or Pastor in Settings.');
+        showToast('Disciple & Pastor roles unlocked in Settings.');
       }
     });
 
