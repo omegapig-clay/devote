@@ -83,7 +83,7 @@ const FULL_GUIDE_SECTIONS = [
     items: [
       '<strong>Custom &amp; Base Content:</strong> Add your own prayers and verses anytime, tag them by intention, or filter by tag and search.',
       '<strong>Pause from Rotation:</strong> Pause any prayer or verse to keep it saved in your Library without showing up in daily rotation.',
-      '<strong>One-Off Sharing &amp; Assignments:</strong> Use <em>Share</em> to send a temporary private link to anyone, or <em>Send to Acolyte</em> (in Pastor / Both modes) to deliver it straight to a linked Acolyte\'s inbox.'
+      '<strong>One-Off Sharing &amp; Assignments:</strong> Use <em>Share</em> to send a temporary private link to anyone, or <em>Send to Acolyte</em> (in Disciple / Pastor modes) to deliver it straight to a linked Acolyte\'s inbox.'
     ]
   },
   {
@@ -130,7 +130,7 @@ const FULL_GUIDE_SECTIONS = [
 
 function roleLabel(role) {
   if (role === 'pastor') return 'Pastor Mode';
-  if (role === 'both') return 'Acolyte & Pastor Mode';
+  if (role === 'both') return 'Disciple Mode';
   return 'Acolyte Mode';
 }
 

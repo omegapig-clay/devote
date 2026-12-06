@@ -10,23 +10,23 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=103';
+} from './js/crypto.js?v=104';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=103';
-import { createRitualController } from './js/ritual.js?v=103';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=103';
-import { renderQrToCanvas } from './js/qr.js?v=103';
-import { createGuideController } from './js/guide.js?v=103';
+} from './js/reminders.js?v=104';
+import { createRitualController } from './js/ritual.js?v=104';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=104';
+import { renderQrToCanvas } from './js/qr.js?v=104';
+import { createGuideController } from './js/guide.js?v=104';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=103';
+} from './js/voice.js?v=104';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -2051,17 +2051,17 @@ import {
           unlockBtn.textContent = isPendingApproval ? 'Cancel Request' : 'Request Pastor Mode';
           if (roleDesc) {
             roleDesc.textContent = isPendingApproval
-              ? 'Waiting for your Pastor to approve switching to Pastor or Both mode.'
-              : 'Switching to Pastor or Both mode requires approval from your current Pastor.';
+              ? 'Waiting for your Pastor to approve switching to Disciple or Pastor mode.'
+              : 'Switching to Disciple or Pastor mode requires approval from your current Pastor.';
           }
         } else {
           unlockBtn.textContent = 'Unlock Pastor Mode';
           if (roleDesc) {
-            roleDesc.textContent = 'Choose your workspace layout (Acolyte, Pastor, or Both).';
+            roleDesc.textContent = 'Choose your workspace layout (Acolyte, Disciple, or Pastor).';
           }
         }
       } else if (roleDesc) {
-        roleDesc.textContent = 'Choose your workspace layout (Acolyte, Pastor, or Both).';
+        roleDesc.textContent = 'Choose your workspace layout (Acolyte, Disciple, or Pastor).';
       }
     }
 
@@ -5984,7 +5984,7 @@ import {
       saveState();
       applyRoleLayout();
       renderAll();
-      showToast(`Role switched to ${state.settings.role === 'both' ? 'Both' : state.settings.role === 'pastor' ? 'Pastor' : 'Acolyte'}.`);
+      showToast(`Role switched to ${state.settings.role === 'both' ? 'Disciple' : state.settings.role === 'pastor' ? 'Pastor' : 'Acolyte'}.`);
     });
 
     document.getElementById('btn-unlock-pastor-role')?.addEventListener('click', async () => {
@@ -5999,7 +5999,7 @@ import {
           showToast('Pastor Mode request cancelled.');
           return;
         }
-        if (confirm('Send a request to your current Pastor to approve switching to Pastor or Both mode?')) {
+        if (confirm('Send a request to your current Pastor to approve switching to Disciple or Pastor mode?')) {
           state.settings.roleRequest = { requestedAt: Date.now(), status: 'pending' };
           saveState();
           syncSettingsUI();
@@ -6015,7 +6015,7 @@ import {
         saveState();
         applyRoleLayout();
         renderAll();
-        showToast('Pastor Mode unlocked. You can choose Pastor or Both in Settings.');
+        showToast('Pastor Mode unlocked. You can choose Disciple or Pastor in Settings.');
       }
     });
 
