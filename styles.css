@@ -3486,3 +3486,15 @@ code {
   background: var(--accent-soft);
   color: var(--accent);
 }
+
+/* Flock Page Header: keep greeting full-width above action buttons */
+#view-flock .today-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+#view-flock .today-header .section-header-actions {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
