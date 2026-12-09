@@ -10,17 +10,17 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=124';
+} from './js/crypto.js?v=125';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=124';
-import { createRitualController } from './js/ritual.js?v=124';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=124';
-import { createAccountController } from './js/auth.js?v=124';
-import { renderQrToCanvas } from './js/qr.js?v=124';
-import { createGuideController } from './js/guide.js?v=124';
+} from './js/reminders.js?v=125';
+import { createRitualController } from './js/ritual.js?v=125';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=125';
+import { createAccountController } from './js/auth.js?v=125';
+import { renderQrToCanvas } from './js/qr.js?v=125';
+import { createGuideController } from './js/guide.js?v=125';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -30,14 +30,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=124';
+} from './js/flock-board.js?v=125';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=124';
+} from './js/voice.js?v=125';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -436,8 +436,10 @@ import {
 
   // --- Streak / Rhythm ---
   function computeRhythm() {
-    const checkedKeys = Object.keys(state.checkins).filter((k) => state.checkins[k]?.checked);
-    const checkedSet = new Set(checkedKeys);
+    const goal = getDailyUsageGoalSeconds();
+    const checkedKeys = Object.keys(state.checkins || {}).filter((k) => state.checkins[k]?.checked);
+    const usageGoalKeys = Object.keys(state.usageSeconds || {}).filter((k) => Number(state.usageSeconds[k] || 0) >= goal);
+    const checkedSet = new Set([...checkedKeys, ...usageGoalKeys]);
     const total = checkedSet.size;
 
     const today = new Date();
@@ -722,24 +724,31 @@ import {
     renderTodayMantra();
 
     // Rhythm strip
+    renderRhythmStrip();
+
+    // Multi-period Reflection input (Morning / Midday / Night)
+    renderTodayReflectionEditor(todayEntry);
+  }
+
+  function renderRhythmStrip() {
     const { streak, total: totalDays, week } = computeRhythm();
-    document.getElementById('stat-streak').textContent = String(streak);
-    document.getElementById('stat-total').textContent = String(totalDays);
+    const streakEl = document.getElementById('stat-streak');
+    const totalEl = document.getElementById('stat-total');
     const weekContainer = document.getElementById('week-dots');
+    if (streakEl) streakEl.textContent = String(streak);
+    if (totalEl) totalEl.textContent = String(totalDays);
+    if (!weekContainer) return;
     weekContainer.innerHTML = '';
     week.forEach((day) => {
       const col = document.createElement('div');
       col.className = 'day-dot-col';
-      col.title = `${formatKeyDate(day.key)}${day.done ? ' — Read' : ''}`;
+      col.title = `${formatKeyDate(day.key)}${day.done ? ' — Completed' : ''}`;
       col.innerHTML = `
         <span class="day-dot-label">${day.label}</span>
         <span class="day-dot ${day.isToday ? 'is-today' : ''} ${day.done ? 'is-done' : ''}"></span>
       `;
       weekContainer.appendChild(col);
     });
-
-    // Multi-period Reflection input (Morning / Midday / Night)
-    renderTodayReflectionEditor(todayEntry);
   }
 
   function getDefaultReflectionPeriod() {
@@ -4277,6 +4286,7 @@ import {
       unsavedUsageSec = 0;
       saveState();
       updateCalendarGoalDot();
+      renderRhythmStrip();
       showToast(getActionToast('goal', {
         name: getDisplayUserName(),
         streak: getUsageStreak(),
