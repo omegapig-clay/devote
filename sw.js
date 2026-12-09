@@ -1,19 +1,19 @@
-const CACHE_NAME = 'devote-pwa-v116';
+const CACHE_NAME = 'devote-pwa-v117';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=116',
-  './base-content.js?v=116',
-  './app.js?v=116',
-  './js/crypto.js?v=116',
-  './js/reminders.js?v=116',
-  './js/ritual.js?v=116',
-  './js/sync.js?v=116',
-  './js/auth.js?v=116',
-  './js/qr.js?v=116',
-  './js/guide.js?v=116',
-  './js/flock-board.js?v=116',
-  './js/voice.js?v=116',
+  './styles.css?v=117',
+  './base-content.js?v=117',
+  './app.js?v=117',
+  './js/crypto.js?v=117',
+  './js/reminders.js?v=117',
+  './js/ritual.js?v=117',
+  './js/sync.js?v=117',
+  './js/auth.js?v=117',
+  './js/qr.js?v=117',
+  './js/guide.js?v=117',
+  './js/flock-board.js?v=117',
+  './js/voice.js?v=117',
   './manifest.webmanifest?v=37',
   './icon.svg?v=28',
   './icon-512.png?v=28',
@@ -38,21 +38,60 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Network-first with offline cache fallback so updates arrive immediately when online
+// Cache-first for immutable ?v= assets (instant boot); fast network-first with 2.5s timeout for HTML navigation
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response && response.status === 200) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return response;
+  const isNavigation = event.request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html');
+  const isVersionedAsset = !isNavigation && url.searchParams.has('v');
+
+  if (isVersionedAsset) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((response) => {
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return response;
+        });
       })
-      .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // HTML / unversioned: network-first with 2.5s timeout fallback to cache
+  event.respondWith(
+    new Promise((resolve) => {
+      let settled = false;
+      const done = (res) => {
+        if (!settled && res) {
+          settled = true;
+          resolve(res);
+        }
+      };
+      const timer = setTimeout(() => {
+        caches.match(event.request).then((cached) => {
+          if (cached) done(cached);
+        });
+      }, 2500);
+
+      fetch(event.request)
+        .then((response) => {
+          clearTimeout(timer);
+          if (response && response.status === 200) {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          done(response);
+        })
+        .catch(() => {
+          clearTimeout(timer);
+          caches.match(event.request).then((cached) => done(cached || Response.error()));
+        });
+    })
   );
 });

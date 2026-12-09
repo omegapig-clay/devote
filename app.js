@@ -10,17 +10,17 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=116';
+} from './js/crypto.js?v=117';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=116';
-import { createRitualController } from './js/ritual.js?v=116';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=116';
-import { createAccountController } from './js/auth.js?v=116';
-import { renderQrToCanvas } from './js/qr.js?v=116';
-import { createGuideController } from './js/guide.js?v=116';
+} from './js/reminders.js?v=117';
+import { createRitualController } from './js/ritual.js?v=117';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=117';
+import { createAccountController } from './js/auth.js?v=117';
+import { renderQrToCanvas } from './js/qr.js?v=117';
+import { createGuideController } from './js/guide.js?v=117';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -30,14 +30,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=116';
+} from './js/flock-board.js?v=117';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=116';
+} from './js/voice.js?v=117';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
