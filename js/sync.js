@@ -1,7 +1,7 @@
 // Zero-Knowledge Phone <-> Laptop Device Sync (AES-GCM on Cloudflare KV)
 // PIN hash stays strictly per-device and is never uploaded or overwritten.
 
-import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=108';
+import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=111';
 
 const SYNC_CREDS_KEY = 'devote_device_sync_v1';
 
@@ -191,7 +191,16 @@ export function createDeviceSyncController({ apiUrl, getState, applyMergedState,
         body: JSON.stringify(enc)
       });
       if (!res.ok) {
-        if (showFeedback) showToast('Sync failed — check your connection.');
+        if (showFeedback) {
+          const err = await res.json().catch(() => ({}));
+          if (res.status === 429) {
+            showToast(err.error || 'Daily free sync limit reached — resets at 00:00 UTC.');
+          } else if (res.status === 400) {
+            showToast('Sync data too large — consider clearing old entries or exporting a backup.');
+          } else {
+            showToast(err.error || 'Sync failed — check your connection.');
+          }
+        }
         return false;
       }
       creds.lastSyncedAt = Date.now();

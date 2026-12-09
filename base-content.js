@@ -54,7 +54,9 @@ Keep it below you, strip it of its pride, and make it pure.
 
 Amen`,
      
-      isBase: true
+      active: true,
+      isBase: true,
+      isPlaceholder: false
      }
   ],
 

@@ -50,7 +50,7 @@ export function downloadFile(filename, content, mimeType) {
   a.href = url;
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function exportPrayerReminderIcs(settings, showToast) {
@@ -58,7 +58,7 @@ export function exportPrayerReminderIcs(settings, showToast) {
   const ics = buildIcsContent({
     uid: 'daily-prayer-reminder',
     summary: 'Devote — Daily Prayer',
-    description: 'Take a quiet moment for your daily prayer and micro-prayer.',
+    description: 'Take a quiet moment for your daily prayer and daily verse.',
     timeStr,
     rrule: 'FREQ=DAILY'
   });

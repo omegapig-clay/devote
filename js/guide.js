@@ -99,6 +99,7 @@ const FULL_GUIDE_SECTIONS = [
     items: [
       '<strong>Two Ways to Connect:</strong> An Acolyte can generate a one-time 15-minute invite link from the <em>Pastors</em> shield menu, or a Pastor can tap <em>+ Invite Acolyte</em> on the <em>Flock</em> tab.',
       '<strong>What Pastors See:</strong> Linked Pastors can view your daily devotion time, streaks, 7-day check-in strip, prayers read, optional reflections (toggleable per Pastor), and only the confessions you choose to share.',
+      '<strong>Encrypted Flock Board:</strong> Pastors can post encrypted Flock-wide announcements, and Acolytes can share confessions anonymously (or with their alias) to the group board with Amen reactions. Penances stay strictly private and never appear on the Flock Board.',
       '<strong>Full Control:</strong> Either side can disconnect at any time—removing a Pastor immediately cuts off access.'
     ]
   },

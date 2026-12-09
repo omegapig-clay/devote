@@ -1,6 +1,6 @@
 // Guided Daily Service (5-step flexible paced devotion flow) for Devote
 
-import { getExaminationPrompts, getStillnessLine, getSealCompleteLine } from './voice.js?v=108';
+import { getExaminationPrompts, getStillnessLine, getSealCompleteLine } from './voice.js?v=111';
 
 export function createRitualController(ctx) {
   let step = 0; // 0: Stillness, 1: Prayer, 2: Verse, 3: Examination, 4: Seal
@@ -8,6 +8,7 @@ export function createRitualController(ctx) {
   let prayerIdx = 0;
   let promptIdx = Math.floor(Date.now() / 86400000);
   let verseCooldown = false;
+  let verseCooldownTimer = null;
   let recordedThisSession = false;
   let tickInterval = null;
   let breathPhase = 0;
@@ -238,6 +239,8 @@ export function createRitualController(ctx) {
     document.body.style.overflow = '';
     clearInterval(tickInterval);
     clearInterval(breathInterval);
+    clearTimeout(verseCooldownTimer);
+    verseCooldown = false;
     ctx.onClose();
   }
 
@@ -247,6 +250,7 @@ export function createRitualController(ctx) {
       startedAt = Date.now();
       const { index } = ctx.getDisplayedTodayPrayer();
       prayerIdx = index || 0;
+      clearTimeout(verseCooldownTimer);
       verseCooldown = false;
       recordedThisSession = false;
       triggerHaptic(12);
@@ -284,7 +288,8 @@ export function createRitualController(ctx) {
       triggerHaptic(18);
       verseCooldown = true;
       renderRitualVerse();
-      setTimeout(() => {
+      clearTimeout(verseCooldownTimer);
+      verseCooldownTimer = setTimeout(() => {
         verseCooldown = false;
         if (step === 2) renderRitualVerse();
       }, 1500);

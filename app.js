@@ -10,16 +10,16 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=108';
+} from './js/crypto.js?v=111';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=108';
-import { createRitualController } from './js/ritual.js?v=108';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=108';
-import { renderQrToCanvas } from './js/qr.js?v=108';
-import { createGuideController } from './js/guide.js?v=108';
+} from './js/reminders.js?v=111';
+import { createRitualController } from './js/ritual.js?v=111';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=111';
+import { renderQrToCanvas } from './js/qr.js?v=111';
+import { createGuideController } from './js/guide.js?v=111';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -29,14 +29,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=108';
+} from './js/flock-board.js?v=111';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=108';
+} from './js/voice.js?v=111';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -495,7 +495,7 @@ import {
     document.title = isPublic ? 'Daily Devotions' : 'Devote — Daily Prayer & Devotion';
     document.getElementById('brand-name').textContent = isPublic ? 'Daily Devotions' : 'Devote';
     const favicon = document.getElementById('app-favicon');
-    if (favicon) favicon.setAttribute('href', isPublic ? PUBLIC_FAVICON : './icon.svg?v=27');
+    if (favicon) favicon.setAttribute('href', isPublic ? PUBLIC_FAVICON : './icon.svg?v=28');
 
     const pubBtn = document.getElementById('btn-public-toggle');
     if (pubBtn) {
@@ -5263,6 +5263,23 @@ import {
     const res = await fetchFlockBoardPosts(SHARE_API_URL, room, token);
     if (res.ok) {
       flockBoardCache.set(room.flockId, { loading: false, posts: res.posts });
+    } else if (res.notFound && state.myFlockRoom && room.flockId === state.myFlockRoom.flockId) {
+      // Pastor's own Flock room expired on the server — recreate and re-deliver automatically
+      state.myFlockRoom = null;
+      (state.flockLinks || []).forEach((f) => { delete f.flockRoomDeliveredId; });
+      saveState();
+      const freshRoom = (state.flockLinks || []).length > 0
+        ? await syncPastorFlockRoomToAllAcolytes(SHARE_API_URL, state, saveState)
+        : await ensurePastorFlockRoom(SHARE_API_URL, state, saveState);
+      if (freshRoom) {
+        flockBoardCache.set(freshRoom.flockId, { loading: false, posts: [] });
+      } else {
+        flockBoardCache.set(room.flockId, {
+          loading: false,
+          posts: [],
+          error: 'Could not recreate Flock board.'
+        });
+      }
     } else {
       flockBoardCache.set(room.flockId, {
         loading: false,
@@ -6789,9 +6806,10 @@ import {
   }
 
   if ('serviceWorker' in navigator) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
     let swReloading = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (swReloading) return;
+      if (!hadController || swReloading) return;
       swReloading = true;
       window.location.reload();
     });

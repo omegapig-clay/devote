@@ -135,7 +135,7 @@ const MILESTONE_NOTES = {
 };
 
 const VERSE_TOASTS = [
-  'Five times spoken. Let those words sit in your bones.',
+  'Spoken in full. Let those words sit in your bones.',
   'Verse complete. Carry it with you today.',
   'Well recited. Keep those words close.',
   'Repetitions complete. Hold to what you just spoke.'

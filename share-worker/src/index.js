@@ -15,6 +15,7 @@ const FLOCK_META_TTL = 60 * 60 * 24 * 30; // 30 days rolling TTL for Flock room 
 const FLOCK_POSTS_TTL = 60 * 60 * 24 * 14; // 14 days rolling TTL for Flock posts
 const MAX_FLOCK_POSTS = 40;
 const INVITE_TTL = 60 * 15; // 15 minutes one-time invite
+const META_REFRESH_INTERVAL_MS = 1000 * 60 * 60 * 24 * 7; // Refresh rolling meta TTL at most once every 7 days
 const MAX_INBOX_ITEMS = 20;
 const B64URL_RE = /^[A-Za-z0-9_-]+$/;
 
@@ -92,6 +93,17 @@ async function getChannelMeta(env, channelId) {
   }
 }
 
+async function refreshMetaIfStale(env, key, meta, ttlSeconds) {
+  if (!meta) return;
+  const lastRefreshed = Number(meta.refreshedAt || meta.createdAt || 0);
+  const now = Date.now();
+  if (now - lastRefreshed < META_REFRESH_INTERVAL_MS) return;
+  const updated = { ...meta, refreshedAt: now };
+  await env.BOIBIBLE_SHARES.put(key, JSON.stringify(updated), {
+    expirationTtl: ttlSeconds
+  });
+}
+
 async function verifyToken(request, expectedHash) {
   const token = request.headers.get('X-Channel-Token') || '';
   if (!token || token.length < 16 || token.length > 128) return false;
@@ -130,7 +142,8 @@ async function handleRequest(request, env) {
         mode: 'e2e-encrypted',
         ttlDays: 10,
         channels: true,
-        sync: true
+        sync: true,
+        flock: true
       });
     }
 
@@ -351,9 +364,12 @@ async function handleRequest(request, env) {
         }
 
         const record = { ...valid, updatedAt: Date.now() };
-        await env.BOIBIBLE_SHARES.put(`ch:${channelId}:status`, JSON.stringify(record), {
-          expirationTtl: CHANNEL_DATA_TTL
-        });
+        await Promise.all([
+          env.BOIBIBLE_SHARES.put(`ch:${channelId}:status`, JSON.stringify(record), {
+            expirationTtl: CHANNEL_DATA_TTL
+          }),
+          refreshMetaIfStale(env, `ch:${channelId}:meta`, meta, CHANNEL_META_TTL)
+        ]);
         return jsonResponse(
           request,
           { ok: true, updatedAt: record.updatedAt },
@@ -428,9 +444,12 @@ async function handleRequest(request, env) {
           items = items.slice(-MAX_INBOX_ITEMS);
         }
 
-        await env.BOIBIBLE_SHARES.put(`ch:${channelId}:inbox`, JSON.stringify(items), {
-          expirationTtl: CHANNEL_DATA_TTL
-        });
+        await Promise.all([
+          env.BOIBIBLE_SHARES.put(`ch:${channelId}:inbox`, JSON.stringify(items), {
+            expirationTtl: CHANNEL_DATA_TTL
+          }),
+          refreshMetaIfStale(env, `ch:${channelId}:meta`, meta, CHANNEL_META_TTL)
+        ]);
 
         return jsonResponse(request, { id: item.id }, 201, { 'Cache-Control': 'no-store' });
       }
@@ -559,7 +578,10 @@ async function handleRequest(request, env) {
           return jsonResponse(request, { error: 'Encrypted payload (ct, iv) required' }, 400);
         }
         const record = { ...valid, updatedAt: Date.now() };
-        await env.BOIBIBLE_SHARES.put(`sync:${syncId}:data`, JSON.stringify(record), { expirationTtl: SYNC_TTL });
+        await Promise.all([
+          env.BOIBIBLE_SHARES.put(`sync:${syncId}:data`, JSON.stringify(record), { expirationTtl: SYNC_TTL }),
+          refreshMetaIfStale(env, `sync:${syncId}:meta`, meta, SYNC_TTL)
+        ]);
         return jsonResponse(request, { ok: true, updatedAt: record.updatedAt }, 200, { 'Cache-Control': 'no-store' });
       }
 
@@ -701,9 +723,12 @@ async function handleRequest(request, env) {
           }
         }
 
-        await env.BOIBIBLE_SHARES.put(`flock:${flockId}:posts`, JSON.stringify(posts), {
-          expirationTtl: FLOCK_POSTS_TTL
-        });
+        await Promise.all([
+          env.BOIBIBLE_SHARES.put(`flock:${flockId}:posts`, JSON.stringify(posts), {
+            expirationTtl: FLOCK_POSTS_TTL
+          }),
+          refreshMetaIfStale(env, `flock:${flockId}:meta`, meta, FLOCK_META_TTL)
+        ]);
         return jsonResponse(request, { id: postId, createdAt: now }, 201, { 'Cache-Control': 'no-store' });
       }
     }
