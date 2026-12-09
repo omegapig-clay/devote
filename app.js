@@ -10,16 +10,17 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=114';
+} from './js/crypto.js?v=115';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=114';
-import { createRitualController } from './js/ritual.js?v=114';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=114';
-import { renderQrToCanvas } from './js/qr.js?v=114';
-import { createGuideController } from './js/guide.js?v=114';
+} from './js/reminders.js?v=115';
+import { createRitualController } from './js/ritual.js?v=115';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=115';
+import { createAccountController } from './js/auth.js?v=115';
+import { renderQrToCanvas } from './js/qr.js?v=115';
+import { createGuideController } from './js/guide.js?v=115';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -29,14 +30,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=114';
+} from './js/flock-board.js?v=115';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=114';
+} from './js/voice.js?v=115';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -141,6 +142,8 @@ import {
   let suppressSyncPush = false;
   let isResettingData = false;
   let deviceSync = null;
+  let accountCtrl = null;
+  let incomingLinkRequests = [];
 
   // PIN Overlay Runtime State
   let pinMode = null; // 'unlock' | 'set-first' | 'set-confirm'
@@ -358,8 +361,20 @@ import {
   function saveState({ skipDeviceSync = false } = {}) {
     if (isResettingData) return;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    if (!skipDeviceSync && !suppressSyncPush && deviceSync) {
-      deviceSync.schedulePush();
+    if (!skipDeviceSync && !suppressSyncPush) {
+      if (accountCtrl?.isSignedIn()) {
+        accountCtrl.scheduleVaultPush();
+      } else if (deviceSync) {
+        deviceSync.schedulePush();
+      }
+    }
+  }
+
+  function pushCloudSyncNow() {
+    if (accountCtrl?.isSignedIn()) {
+      accountCtrl.pushVault(false);
+    } else {
+      pushCloudSyncNow();
     }
   }
 
@@ -2321,8 +2336,15 @@ import {
     }
 
     const nameInput = document.getElementById('input-user-name');
-    if (nameInput && document.activeElement !== nameInput) {
-      nameInput.value = state.settings.userName || '';
+    const signedInSess = accountCtrl?.getSession();
+    if (nameInput) {
+      nameInput.readOnly = Boolean(signedInSess);
+      nameInput.title = signedInSess ? 'Managed by your signed-in Devote account' : '';
+      if (signedInSess) {
+        nameInput.value = signedInSess.username;
+      } else if (document.activeElement !== nameInput) {
+        nameInput.value = state.settings.userName || '';
+      }
     }
     const goalSelect = document.getElementById('select-usage-goal');
     if (goalSelect) {
@@ -2366,6 +2388,32 @@ import {
     }
 
     syncDeviceSyncUI();
+    syncAccountUI();
+  }
+
+  function syncAccountUI() {
+    const signedOutBox = document.getElementById('account-signed-out');
+    const signedInBox = document.getElementById('account-signed-in');
+    const legacySyncSec = document.getElementById('legacy-sync-section');
+    const addPastorUserBox = document.getElementById('add-pastor-by-username-box');
+    const addAcolyteUserBox = document.getElementById('add-acolyte-by-username-box');
+    const sess = accountCtrl?.getSession();
+    const signedIn = Boolean(sess);
+    if (signedOutBox) signedOutBox.hidden = signedIn;
+    if (signedInBox) signedInBox.hidden = !signedIn;
+    if (legacySyncSec) legacySyncSec.hidden = signedIn;
+    if (addPastorUserBox) addPastorUserBox.hidden = !signedIn;
+    if (addAcolyteUserBox) addAcolyteUserBox.hidden = !signedIn;
+    if (signedIn) {
+      const label = document.getElementById('account-username-label');
+      const desc = document.getElementById('account-sync-desc');
+      if (label) label.textContent = `@${sess.username}`;
+      if (desc) {
+        desc.textContent = sess.lastSyncedAt
+          ? `Synced ${formatRelativeTime(sess.lastSyncedAt)}. Your @username is verified across links.`
+          : 'Signed in. Syncing your encrypted sanctuary across devices.';
+      }
+    }
   }
 
   function syncDeviceSyncUI() {
@@ -2401,6 +2449,7 @@ import {
     });
     if (viewName === 'journal') renderJournal();
     if (viewName === 'flock' || viewName === 'pastor-confessions') {
+      if (accountCtrl?.isSignedIn()) pollIncomingLinkRequests();
       if (flockStatusCache.size === 0 && (state.flockLinks || []).length > 0) {
         refreshFlockStatuses();
       } else {
@@ -3581,7 +3630,7 @@ import {
     state.prayers = state.prayers.filter((p) => p.id !== id);
     todayOffset = 0;
     saveState();
-    deviceSync?.push(false);
+    pushCloudSyncNow();
     document.getElementById('prayer-modal').hidden = true;
     renderAll();
   }
@@ -3655,7 +3704,7 @@ import {
     state.affirmations = state.affirmations.filter((a) => a.id !== id);
     mantraOffset = 0;
     saveState();
-    deviceSync?.push(false);
+    pushCloudSyncNow();
     document.getElementById('affirmation-modal').hidden = true;
     renderAll();
   }
@@ -3783,7 +3832,7 @@ import {
     recordDeletedId(id);
     state.confessions = state.confessions.filter((c) => c.id !== id);
     saveState();
-    deviceSync?.push(false);
+    pushCloudSyncNow();
     document.getElementById('confession-modal').hidden = true;
     renderAll();
     schedulePastorSync();
@@ -4457,7 +4506,7 @@ import {
   }
 
   function updatePastorInboxBadge() {
-    const count = pastorInboxItems.length;
+    const count = pastorInboxItems.length + incomingLinkRequests.length;
     const dot = document.getElementById('pastor-inbox-dot');
     const badge = document.getElementById('pastor-inbox-count');
     if (dot) dot.hidden = count === 0;
@@ -4681,7 +4730,7 @@ import {
       saveState();
       await syncPastorChannel(newLink);
       saveState();
-      deviceSync?.push(false);
+      pushCloudSyncNow();
 
       const code = shortCode || inviteCode;
       const inviteUrl = `${getCleanAppUrl()}#i=${code}.${key}`;
@@ -4728,7 +4777,7 @@ import {
     });
     pastorInboxItems = pastorInboxItems.filter((i) => i.channelId !== channelId);
     saveState();
-    deviceSync?.push(false);
+    pushCloudSyncNow();
     updatePastorInboxBadge();
     renderPastorModal();
     showToast(`${link.pastorAlias} disconnected.`);
@@ -4825,7 +4874,7 @@ import {
       }
 
       saveState();
-      deviceSync?.push(false);
+      pushCloudSyncNow();
       closePastorInviteModal();
       applyRoleLayout();
       switchView('flock');
@@ -4848,6 +4897,7 @@ import {
     if (pastorNameInput) pastorNameInput.value = existingPastorName;
     if (acolyteNameInput) acolyteNameInput.value = '';
     if (resultBox) resultBox.hidden = true;
+    syncAccountUI();
     document.getElementById('create-acolyte-invite-modal').hidden = false;
     setTimeout(() => {
       if (existingPastorName && acolyteNameInput) acolyteNameInput.focus();
@@ -4893,7 +4943,7 @@ import {
       state.flockLinks.push(record);
       saveState();
       syncPastorFlockRoomToAllAcolytes(SHARE_API_URL, state, saveState).catch(() => {});
-      deviceSync?.push(false);
+      pushCloudSyncNow();
 
       const code = shortCode || inviteCode;
       const inviteUrl = `${getCleanAppUrl()}#i=${code}.${key}`;
@@ -4988,7 +5038,7 @@ import {
       saveState();
       await syncPastorChannel(newLink);
       saveState();
-      deviceSync?.push(false);
+      pushCloudSyncNow();
       closeAcolyteInviteModal();
       applyRoleLayout();
       renderAll();
@@ -5116,7 +5166,7 @@ import {
     link.pastorAlias = cleaned;
     link.updatedAt = Date.now();
     saveState();
-    deviceSync?.push(false);
+    pushCloudSyncNow();
     renderPastorLinks();
     renderConfessions();
     showToast(`Pastor renamed to ${cleaned}.`);
@@ -5132,7 +5182,7 @@ import {
     f.acolyteAlias = cleaned;
     f.updatedAt = Date.now();
     saveState();
-    deviceSync?.push(false);
+    pushCloudSyncNow();
     renderFlockList();
     renderFlockPage();
     renderPastorConfessions();
@@ -5148,7 +5198,7 @@ import {
     flockStatusCache.delete(channelId);
     expandedFlockIds.delete(channelId);
     saveState();
-    deviceSync?.push(false);
+    pushCloudSyncNow();
     renderPastorModal();
     showToast(`${f.acolyteAlias} removed from Flock.`);
   }
@@ -5648,7 +5698,7 @@ import {
       const res = await publishPastorAnnouncement(SHARE_API_URL, room, { author, title, body });
       if (res.ok) {
         document.getElementById('flock-announce-modal').hidden = true;
-        deviceSync?.push(false);
+        pushCloudSyncNow();
         showToast('Message posted to your Flock.');
         await refreshFlockBoard(room, room.pastorToken);
       } else {
@@ -6061,10 +6111,12 @@ import {
   function switchPastorTab() {
     activePastorTab = 'pastors';
     pollPastorInboxes();
+    pollIncomingLinkRequests();
     renderPastorLinks();
   }
 
   function renderPastorModal() {
+    renderIncomingLinkRequests();
     renderPastorInbox();
     renderPastorLinks();
     renderFlockList();
@@ -6074,12 +6126,232 @@ import {
     document.getElementById('pastor-invite-create').hidden = true;
     document.getElementById('pastor-invite-result').hidden = true;
     document.getElementById('pastor-modal').hidden = false;
+    syncAccountUI();
     switchPastorTab();
   }
 
   function closePastorModal() {
     document.getElementById('pastor-modal').hidden = true;
     clearFlockRamCache();
+  }
+
+  // --- Account Auth & Direct @username Connection Requests (v4.0) ---
+  let recoverLookupInfo = null;
+  let lastShownRecoveryCode = '';
+
+  async function pollIncomingLinkRequests() {
+    if (!accountCtrl?.isSignedIn()) {
+      incomingLinkRequests = [];
+      updatePastorInboxBadge();
+      renderIncomingLinkRequests();
+      return;
+    }
+    const list = await accountCtrl.fetchIncomingLinkRequests();
+    incomingLinkRequests = Array.isArray(list) ? list : [];
+    updatePastorInboxBadge();
+    renderIncomingLinkRequests();
+  }
+
+  function renderLinkRequestListInto(sectionId, listId, requests) {
+    const section = document.getElementById(sectionId);
+    const list = document.getElementById(listId);
+    if (!section || !list) return;
+    list.innerHTML = '';
+    if (!requests || requests.length === 0) {
+      section.hidden = true;
+      return;
+    }
+    section.hidden = false;
+    requests.forEach((req) => {
+      const card = document.createElement('div');
+      card.className = 'pastor-card';
+      const isAskingMeToBePastor = req.requestRole === 'pastor';
+      const roleLine = isAskingMeToBePastor
+        ? `wants you to be their <strong>Pastor</strong>`
+        : `invited you to join their Flock as an <strong>Acolyte</strong>`;
+      card.innerHTML = `
+        <div class="pastor-card-top">
+          <div>
+            <div class="pastor-card-name">@${escapeHtml(req.fromDisplay || req.fromUser)}</div>
+            <div class="pastor-card-meta">${roleLine}</div>
+          </div>
+          <span class="prayer-badge is-tag">Request</span>
+        </div>
+        <div class="pastor-card-actions" style="margin-top: 8px;">
+          <button class="primary-btn btn-sm" type="button" data-req-accept="true">Accept</button>
+          <button class="ghost-btn btn-sm" type="button" data-req-accept="false">Decline</button>
+        </div>
+      `;
+      card.querySelectorAll('[data-req-accept]').forEach((btn) => {
+        btn.addEventListener('click', () => handleRespondLinkRequest(req, btn.dataset.reqAccept === 'true'));
+      });
+      list.appendChild(card);
+    });
+  }
+
+  function renderIncomingLinkRequests() {
+    const pastorReqs = incomingLinkRequests.filter((r) => r.requestRole === 'acolyte');
+    const flockReqs = incomingLinkRequests.filter((r) => r.requestRole === 'pastor');
+    // Show all incoming requests in Pastors modal so Acolytes & Disciples never miss one, and pastor-role requests on Flock page too
+    renderLinkRequestListInto('pastor-link-requests-section', 'pastor-link-requests-list', incomingLinkRequests);
+    renderLinkRequestListInto('flock-link-requests-section', 'flock-link-requests-list', flockReqs);
+  }
+
+  async function handleRespondLinkRequest(req, accept) {
+    const sess = accountCtrl?.getSession();
+    if (!sess) return;
+    if (accept && req.requestRole === 'pastor') {
+      // If user is an Acolyte with a linked Pastor, they must still request Disciple/Pastor approval first
+      if (getAppRole() === 'acolyte' && (state.pastorLinks || []).length > 0) {
+        showToast('Ask your current Pastor to approve Disciple or Pastor role in Settings first.');
+        return;
+      }
+    }
+    const res = await accountCtrl.respondToLinkRequest(req.id, accept);
+    if (!res.ok) {
+      showToast(res.error || 'Could not respond to request.');
+      return;
+    }
+    incomingLinkRequests = incomingLinkRequests.filter((r) => r.id !== req.id);
+    updatePastorInboxBadge();
+    renderIncomingLinkRequests();
+
+    if (!accept) {
+      showToast('Request declined.');
+      return;
+    }
+
+    const otherName = req.fromDisplay || req.fromUser;
+    if (req.requestRole === 'pastor') {
+      // I am accepting to be their Pastor -> add to my flockLinks
+      if (!Array.isArray(state.flockLinks)) state.flockLinks = [];
+      const exists = state.flockLinks.some((f) => f.channelId === res.channelId);
+      if (!exists) {
+        state.flockLinks.push({
+          channelId: res.channelId,
+          key: res.channelKey,
+          pastorToken: res.recipientToken,
+          acolyteAlias: otherName,
+          myPastorName: sess.username,
+          linkedAt: Date.now()
+        });
+      }
+      if (getAppRole() === 'acolyte' && (state.pastorLinks || []).length === 0) {
+        state.settings.appRole = 'both';
+        state.settings.roleChosen = true;
+      }
+      saveState();
+      pushCloudSyncNow();
+      syncPastorFlockRoomToAllAcolytes({
+        apiUrl: SHARE_API_URL,
+        state,
+        saveState,
+        encryptWithKey
+      }).catch(() => {});
+      applyRoleLayout();
+      refreshFlockStatuses();
+      showToast(`@${otherName} added to your Flock.`);
+    } else {
+      // I am accepting to be their Acolyte -> add to my pastorLinks
+      if (!Array.isArray(state.pastorLinks)) state.pastorLinks = [];
+      const exists = state.pastorLinks.some((p) => p.channelId === res.channelId);
+      if (!exists) {
+        state.pastorLinks.push({
+          channelId: res.channelId,
+          key: res.channelKey,
+          ownerToken: res.recipientToken,
+          myAlias: sess.username,
+          pastorAlias: otherName,
+          shareReflections: false,
+          linkedAt: Date.now(),
+          lastSyncedAt: null
+        });
+      }
+      saveState();
+      pushCloudSyncNow();
+      syncAllPastorChannels(false);
+      renderPastorLinks();
+      showToast(`Connected to Pastor @${otherName}.`);
+    }
+  }
+
+  function switchAuthTab(tab) {
+    const tabsWrap = document.getElementById('auth-tabs');
+    const loginForm = document.getElementById('auth-login-form');
+    const regForm = document.getElementById('auth-register-form');
+    const recForm = document.getElementById('auth-recover-form');
+    const recView = document.getElementById('auth-recovery-view');
+    if (tabsWrap) tabsWrap.hidden = false;
+    if (recView) recView.hidden = true;
+    document.querySelectorAll('[data-auth-tab]').forEach((b) => {
+      const active = b.dataset.authTab === tab;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
+    if (loginForm) loginForm.hidden = tab !== 'login';
+    if (regForm) regForm.hidden = tab !== 'register';
+    if (recForm) recForm.hidden = tab !== 'recover';
+    ['auth-login-error', 'auth-reg-error', 'auth-rec-error'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) { el.hidden = true; el.textContent = ''; }
+    });
+  }
+
+  function openAuthModal(tab = 'login') {
+    const modal = document.getElementById('auth-modal');
+    if (!modal) return;
+    switchAuthTab(tab);
+    if (tab === 'register') {
+      const regUser = document.getElementById('input-reg-username');
+      if (regUser && !regUser.value && state.settings.userName) {
+        regUser.value = state.settings.userName.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
+      }
+    }
+    modal.hidden = false;
+  }
+
+  function showRecoveryBackupView(code, username) {
+    const modal = document.getElementById('auth-modal');
+    if (!modal) return;
+    lastShownRecoveryCode = code || '';
+    document.getElementById('auth-tabs').hidden = true;
+    document.getElementById('auth-login-form').hidden = true;
+    document.getElementById('auth-register-form').hidden = true;
+    document.getElementById('auth-recover-form').hidden = true;
+    const view = document.getElementById('auth-recovery-view');
+    const codeBox = document.getElementById('recovery-code-display');
+    if (codeBox) codeBox.textContent = code || 'Not cached on this device — reset password from Settings to generate a fresh code.';
+    const copyBtn = document.getElementById('btn-copy-recovery-code');
+    const dlBtn = document.getElementById('btn-download-recovery-file');
+    if (copyBtn) copyBtn.disabled = !code;
+    if (dlBtn) dlBtn.disabled = !code;
+    if (view) {
+      view.dataset.username = username || accountCtrl?.getSession()?.username || 'user';
+      view.hidden = false;
+    }
+    modal.hidden = false;
+  }
+
+  function closeAuthModal() {
+    const modal = document.getElementById('auth-modal');
+    if (modal) modal.hidden = true;
+  }
+
+  function openAccountSecurityModal() {
+    const modal = document.getElementById('account-security-modal');
+    const sess = accountCtrl?.getSession();
+    if (!modal || !sess) return;
+    document.getElementById('input-sec-new-pw').value = '';
+    document.getElementById('input-sec-update-q').value = sess.secQuestion || '';
+    document.getElementById('input-sec-update-a').value = '';
+    const err = document.getElementById('account-sec-error');
+    if (err) { err.hidden = true; err.textContent = ''; }
+    modal.hidden = false;
+  }
+
+  function closeAccountSecurityModal() {
+    const modal = document.getElementById('account-security-modal');
+    if (modal) modal.hidden = true;
   }
 
   // --- Utilities ---
@@ -6100,7 +6372,7 @@ import {
     });
 
     // Sub-tabs inside Prayers
-    document.querySelectorAll('.sub-tab').forEach((tab) => {
+    document.querySelectorAll('.sub-tab[data-subtab]').forEach((tab) => {
       tab.addEventListener('click', () => {
         currentPrayersSubtab = tab.dataset.subtab;
         renderLibrary();
@@ -6158,7 +6430,12 @@ import {
       } else {
         lastUsageTick = Date.now();
         hideCurtain();
-        if (deviceSync?.isEnabled()) deviceSync.pullAndMerge(false);
+        if (accountCtrl?.isSignedIn()) {
+          accountCtrl.pullVault(false);
+          pollIncomingLinkRequests();
+        } else if (deviceSync?.isEnabled()) {
+          deviceSync.pullAndMerge(false);
+        }
       }
     });
     window.addEventListener('blur', showCurtain);
@@ -6956,6 +7233,7 @@ import {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(LEGACY_STORAGE_KEY);
       localStorage.removeItem('devote_device_sync_v1');
+      localStorage.removeItem('devote_account_v1');
       localStorage.removeItem('devote_ignored_sync_ids');
       localStorage.removeItem('devote_flock_voter_v1');
       window.location.replace(getCleanAppUrl());
@@ -6964,6 +7242,361 @@ import {
     document.getElementById('btn-pin-forgot').addEventListener('click', () => {
       if (confirm('Forgot PIN? This will permanently reset all local prayers, confessions, reflections, streaks, and PIN on this device.')) {
         performFullLocalReset();
+      }
+    });
+
+    // Direct @username Connection Requests (v4.0)
+    document.getElementById('btn-send-pastor-req')?.addEventListener('click', async () => {
+      const input = document.getElementById('input-add-pastor-username');
+      const btn = document.getElementById('btn-send-pastor-req');
+      const target = (input?.value || '').trim().replace(/^@+/, '');
+      if (!target) {
+        showToast('Enter a @username first.');
+        return;
+      }
+      const sess = accountCtrl?.getSession();
+      if (!sess) return;
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+      try {
+        const channelKey = generateChannelKeyB64();
+        const res = await accountCtrl.sendLinkRequest(target, 'pastor', channelKey);
+        if (!res.ok) {
+          showToast(res.error || 'Could not send request.');
+          return;
+        }
+        if (!Array.isArray(state.pastorLinks)) state.pastorLinks = [];
+        if (!state.pastorLinks.some((p) => p.channelId === res.channelId)) {
+          state.pastorLinks.push({
+            channelId: res.channelId,
+            key: channelKey,
+            ownerToken: res.myToken,
+            myAlias: sess.username,
+            pastorAlias: res.toDisplay || target,
+            shareReflections: false,
+            linkedAt: Date.now(),
+            lastSyncedAt: null
+          });
+        }
+        saveState();
+        pushCloudSyncNow();
+        syncAllPastorChannels(false);
+        renderPastorLinks();
+        if (input) input.value = '';
+        document.getElementById('pastor-invite-create').hidden = true;
+        showToast(`Request sent to @${res.toDisplay || target}.`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send Request';
+      }
+    });
+
+    document.getElementById('btn-send-acolyte-req')?.addEventListener('click', async () => {
+      const input = document.getElementById('input-add-acolyte-username');
+      const btn = document.getElementById('btn-send-acolyte-req');
+      const target = (input?.value || '').trim().replace(/^@+/, '');
+      if (!target) {
+        showToast('Enter a @username first.');
+        return;
+      }
+      const sess = accountCtrl?.getSession();
+      if (!sess) return;
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+      try {
+        const channelKey = generateChannelKeyB64();
+        const res = await accountCtrl.sendLinkRequest(target, 'acolyte', channelKey);
+        if (!res.ok) {
+          showToast(res.error || 'Could not send request.');
+          return;
+        }
+        if (!Array.isArray(state.flockLinks)) state.flockLinks = [];
+        if (!state.flockLinks.some((f) => f.channelId === res.channelId)) {
+          state.flockLinks.push({
+            channelId: res.channelId,
+            key: channelKey,
+            pastorToken: res.myToken,
+            acolyteAlias: res.toDisplay || target,
+            myPastorName: sess.username,
+            linkedAt: Date.now()
+          });
+        }
+        saveState();
+        pushCloudSyncNow();
+        syncPastorFlockRoomToAllAcolytes({
+          apiUrl: SHARE_API_URL,
+          state,
+          saveState,
+          encryptWithKey
+        }).catch(() => {});
+        renderFlockList();
+        if (input) input.value = '';
+        closeCreateAcolyteInviteModal();
+        showToast(`Flock invite sent to @${res.toDisplay || target}.`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send Request';
+      }
+    });
+
+    // Account (Optional Zero-Knowledge Username & Password)
+    document.getElementById('btn-open-register')?.addEventListener('click', () => openAuthModal('register'));
+    document.getElementById('btn-open-login')?.addEventListener('click', () => openAuthModal('login'));
+    document.getElementById('btn-account-sync-now')?.addEventListener('click', () => {
+      accountCtrl?.pullVault(true);
+      pollIncomingLinkRequests();
+    });
+    document.getElementById('btn-account-recovery')?.addEventListener('click', () => {
+      const sess = accountCtrl?.getSession();
+      if (!sess) return;
+      showRecoveryBackupView(sess.recoveryCode || '', sess.username);
+    });
+    document.getElementById('btn-account-security')?.addEventListener('click', openAccountSecurityModal);
+    document.getElementById('btn-account-logout')?.addEventListener('click', () => {
+      if (confirm('Sign out of your Devote account on this device? Your local data stays safe here.')) {
+        accountCtrl?.logout();
+        incomingLinkRequests = [];
+        updatePastorInboxBadge();
+        renderIncomingLinkRequests();
+        syncSettingsUI();
+      }
+    });
+
+    // Auth Modal Controls
+    document.getElementById('btn-close-auth')?.addEventListener('click', closeAuthModal);
+    document.getElementById('auth-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'auth-modal') closeAuthModal();
+    });
+    document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => switchAuthTab(btn.dataset.authTab));
+    });
+
+    // Live username availability check on Create Account
+    let regCheckTimer = null;
+    document.getElementById('input-reg-username')?.addEventListener('input', (e) => {
+      const statusEl = document.getElementById('reg-username-status');
+      const val = e.target.value.trim().replace(/^@+/, '');
+      clearTimeout(regCheckTimer);
+      if (!statusEl) return;
+      if (!val) {
+        statusEl.textContent = '';
+        return;
+      }
+      if (!/^[A-Za-z0-9_-]{3,24}$/.test(val)) {
+        statusEl.textContent = 'Use 3–24 letters, numbers, _ or -.';
+        statusEl.style.color = 'var(--danger)';
+        return;
+      }
+      statusEl.textContent = 'Checking...';
+      statusEl.style.color = 'var(--ink-muted)';
+      regCheckTimer = setTimeout(async () => {
+        const res = await accountCtrl?.checkUsername(val);
+        if (!res) return;
+        if (res.error) {
+          statusEl.textContent = res.error;
+          statusEl.style.color = 'var(--danger)';
+        } else if (res.available) {
+          statusEl.textContent = `@${val} is available.`;
+          statusEl.style.color = 'var(--done)';
+        } else {
+          statusEl.textContent = `@${val} is already taken.`;
+          statusEl.style.color = 'var(--danger)';
+        }
+      }, 350);
+    });
+
+    // Sign In Submit
+    document.getElementById('auth-login-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('auth-login-error');
+      const btn = document.getElementById('btn-submit-login');
+      const username = document.getElementById('input-login-username').value.trim();
+      const password = document.getElementById('input-login-password').value;
+      if (errEl) errEl.hidden = true;
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+      try {
+        const res = await accountCtrl.login({ username, password });
+        if (!res.ok) {
+          if (errEl) { errEl.textContent = res.error || 'Sign in failed.'; errEl.hidden = false; }
+          return;
+        }
+        document.getElementById('input-login-password').value = '';
+        closeAuthModal();
+        syncSettingsUI();
+        pollIncomingLinkRequests();
+        showToast(`Signed in as @${res.username}.`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
+      }
+    });
+
+    // Create Account Submit
+    document.getElementById('auth-register-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('auth-reg-error');
+      const btn = document.getElementById('btn-submit-register');
+      const username = document.getElementById('input-reg-username').value.trim();
+      const password = document.getElementById('input-reg-password').value;
+      const secQuestion = document.getElementById('input-reg-sec-q').value.trim();
+      const secAnswer = document.getElementById('input-reg-sec-a').value.trim();
+      if (errEl) errEl.hidden = true;
+      btn.disabled = true;
+      btn.textContent = 'Creating...';
+      try {
+        const res = await accountCtrl.register({ username, password, secQuestion, secAnswer });
+        if (!res.ok) {
+          if (errEl) { errEl.textContent = res.error || 'Could not create account.'; errEl.hidden = false; }
+          return;
+        }
+        document.getElementById('input-reg-password').value = '';
+        document.getElementById('input-reg-sec-a').value = '';
+        syncSettingsUI();
+        showRecoveryBackupView(res.recoveryCode, res.username);
+        showToast(`Account @${res.username} created.`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create Account';
+      }
+    });
+
+    // Recover Password Lookup & Submit
+    const syncRecoverMethodUI = () => {
+      const method = document.getElementById('select-rec-method')?.value || 'code';
+      const qDisplay = document.getElementById('rec-question-display');
+      const label = document.getElementById('label-rec-secret');
+      const input = document.getElementById('input-rec-secret');
+      if (method === 'question') {
+        if (qDisplay && recoverLookupInfo?.secQuestion) {
+          qDisplay.textContent = `Question: ${recoverLookupInfo.secQuestion}`;
+          qDisplay.hidden = false;
+        }
+        if (label) label.textContent = 'Security Answer';
+        if (input) input.placeholder = 'Your answer';
+      } else {
+        if (qDisplay) qDisplay.hidden = true;
+        if (label) label.textContent = 'Recovery Code';
+        if (input) input.placeholder = 'DEVOTE-XXXX-XXXX-XXXX';
+      }
+    };
+    document.getElementById('select-rec-method')?.addEventListener('change', syncRecoverMethodUI);
+
+    document.getElementById('btn-rec-lookup')?.addEventListener('click', async () => {
+      const username = document.getElementById('input-rec-username').value.trim().replace(/^@+/, '');
+      const errEl = document.getElementById('auth-rec-error');
+      const optQ = document.getElementById('opt-rec-question');
+      if (errEl) errEl.hidden = true;
+      if (!username) return;
+      const info = await accountCtrl.checkUsername(username);
+      if (info.error) {
+        if (errEl) { errEl.textContent = info.error; errEl.hidden = false; }
+        return;
+      }
+      if (info.available) {
+        if (errEl) { errEl.textContent = 'No account found with that username.'; errEl.hidden = false; }
+        return;
+      }
+      recoverLookupInfo = info;
+      if (optQ) optQ.hidden = !info.hasSecQuestion;
+      if (info.hasSecQuestion) {
+        document.getElementById('select-rec-method').value = 'question';
+      } else {
+        document.getElementById('select-rec-method').value = 'code';
+      }
+      syncRecoverMethodUI();
+      showToast(info.hasSecQuestion ? 'Account found. Choose Recovery Code or Security Question.' : 'Account found. Enter your Recovery Code.');
+    });
+
+    document.getElementById('auth-recover-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('auth-rec-error');
+      const btn = document.getElementById('btn-submit-recover');
+      const username = document.getElementById('input-rec-username').value.trim();
+      const method = document.getElementById('select-rec-method').value;
+      const secret = document.getElementById('input-rec-secret').value.trim();
+      const newPassword = document.getElementById('input-rec-new-pw').value;
+      if (errEl) errEl.hidden = true;
+      btn.disabled = true;
+      btn.textContent = 'Resetting...';
+      try {
+        const res = await accountCtrl.recoverPassword({ username, method, secret, newPassword });
+        if (!res.ok) {
+          if (errEl) { errEl.textContent = res.error || 'Could not reset password.'; errEl.hidden = false; }
+          return;
+        }
+        document.getElementById('input-rec-secret').value = '';
+        document.getElementById('input-rec-new-pw').value = '';
+        syncSettingsUI();
+        pollIncomingLinkRequests();
+        showRecoveryBackupView(res.recoveryCode, res.username);
+        showToast(`Password reset for @${res.username}. Save your new Recovery Code.`);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Reset Password & Sign In';
+      }
+    });
+
+    // Recovery Backup View buttons
+    document.getElementById('btn-copy-recovery-code')?.addEventListener('click', async () => {
+      if (!lastShownRecoveryCode) return;
+      try {
+        await navigator.clipboard.writeText(lastShownRecoveryCode);
+        showToast('Recovery Code copied.');
+      } catch {
+        prompt('Copy Recovery Code:', lastShownRecoveryCode);
+      }
+    });
+    document.getElementById('btn-download-recovery-file')?.addEventListener('click', () => {
+      if (!lastShownRecoveryCode) return;
+      const view = document.getElementById('auth-recovery-view');
+      const uname = view?.dataset.username || accountCtrl?.getSession()?.username || 'user';
+      const content = [
+        'DEVOTE ACCOUNT RECOVERY BACKUP',
+        '==============================',
+        `Username: @${uname}`,
+        `Recovery Code: ${lastShownRecoveryCode}`,
+        `Saved: ${new Date().toISOString()}`,
+        '',
+        'Keep this file private. Anyone with your username and this Recovery Code can reset your password and unlock your encrypted Devote vault.'
+      ].join('\n');
+      downloadFile(`devote-recovery-${uname}.txt`, content, 'text/plain;charset=utf-8');
+      showToast('Recovery backup file downloaded.');
+    });
+    document.getElementById('btn-done-recovery-view')?.addEventListener('click', closeAuthModal);
+
+    // Account Security Update Modal (from signed-in device)
+    document.getElementById('btn-close-account-security')?.addEventListener('click', closeAccountSecurityModal);
+    document.getElementById('btn-cancel-account-security')?.addEventListener('click', closeAccountSecurityModal);
+    document.getElementById('account-security-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'account-security-modal') closeAccountSecurityModal();
+    });
+    document.getElementById('account-security-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('account-sec-error');
+      const btn = document.getElementById('btn-submit-account-security');
+      const newPassword = document.getElementById('input-sec-new-pw').value;
+      const secQuestion = document.getElementById('input-sec-update-q').value.trim();
+      const secAnswer = document.getElementById('input-sec-update-a').value.trim();
+      if (errEl) errEl.hidden = true;
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+      try {
+        const res = await accountCtrl.updateCredentialsFromSignedInDevice({ newPassword, secQuestion, secAnswer });
+        if (!res.ok) {
+          if (errEl) { errEl.textContent = res.error || 'Could not update.'; errEl.hidden = false; }
+          return;
+        }
+        closeAccountSecurityModal();
+        if (newPassword && res.recoveryCode) {
+          showRecoveryBackupView(res.recoveryCode, accountCtrl?.getSession()?.username);
+          showToast('Password updated. Save your fresh Recovery Code.');
+        } else {
+          showToast('Recovery settings updated.');
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Save Changes';
       }
     });
 
@@ -7055,7 +7688,11 @@ import {
 
       if (e.key === 'Escape') {
         closeAllCardMoreMenus();
-        if (!document.getElementById('card-save-modal').hidden) {
+        if (!document.getElementById('account-security-modal').hidden) {
+          closeAccountSecurityModal();
+        } else if (!document.getElementById('auth-modal').hidden) {
+          closeAuthModal();
+        } else if (!document.getElementById('card-save-modal').hidden) {
           closeCardSaveModal();
         } else if (!document.getElementById('ritual-overlay').hidden) {
           document.getElementById('btn-ritual-exit')?.click();
@@ -7134,12 +7771,41 @@ import {
     onUIUpdate: syncDeviceSyncUI
   });
 
+  accountCtrl = createAccountController({
+    apiUrl: SHARE_API_URL,
+    getState: () => state,
+    applyMergedState: (merged) => {
+      state = merged;
+      state.settings.theme = normalizeTheme(state.settings.theme);
+      suppressSyncPush = true;
+      try {
+        saveState();
+      } finally {
+        suppressSyncPush = false;
+      }
+      renderAll();
+    },
+    showToast,
+    onAuthChange: syncSettingsUI
+  });
+
+  if (accountCtrl.isSignedIn()) {
+    const sess = accountCtrl.getSession();
+    if (sess?.username && state.settings.userName !== sess.username) {
+      state.settings.userName = sess.username;
+      saveState({ skipDeviceSync: true });
+    }
+  }
+
   checkIncomingSharedPrayer();
   bindEvents();
   renderAll();
   maybeFireLocalNotification();
   pollPastorInboxes();
-  if (deviceSync.isEnabled() && !(window.location.hash || '').startsWith('#sync=')) {
+  if (accountCtrl.isSignedIn()) {
+    accountCtrl.pullVault(false);
+    pollIncomingLinkRequests();
+  } else if (deviceSync.isEnabled() && !(window.location.hash || '').startsWith('#sync=')) {
     deviceSync.pullAndMerge(false);
   }
   lastUsageTick = Date.now();

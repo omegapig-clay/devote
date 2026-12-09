@@ -14,5 +14,12 @@
       "binding": "BOIBIBLE_SHARES",
       "id": "1682bb5732fd4dce90be7ad642229e70"
     }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DEVOTE_DB",
+      "database_name": "devote-db",
+      "database_id": "e6f6b58a-3e9d-4fb8-9c0c-dc2f7b76a3e0"
+    }
   ]
 }

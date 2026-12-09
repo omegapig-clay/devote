@@ -14,6 +14,9 @@ const SYNC_TTL = 60 * 60 * 24 * 60; // 60 days rolling TTL for personal device s
 const FLOCK_META_TTL = 60 * 60 * 24 * 30; // 30 days rolling TTL for Flock room metadata
 const FLOCK_POSTS_TTL = 60 * 60 * 24 * 14; // 14 days rolling TTL for Flock posts
 const MAX_FLOCK_POSTS = 40;
+const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 60; // 60 days
+const LINK_REQ_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
+const USERNAME_RE = /^[A-Za-z0-9_-]{3,24}$/;
 const INVITE_TTL = 60 * 15; // 15 minutes one-time invite
 const META_REFRESH_INTERVAL_MS = 1000 * 60 * 60 * 24 * 7; // Refresh rolling meta TTL at most once every 7 days
 const MAX_INBOX_ITEMS = 20;
@@ -25,7 +28,7 @@ function corsHeaders(request) {
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Channel-Token, X-Author-Hash',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Channel-Token, X-Author-Hash, Authorization',
     'Vary': 'Origin'
   };
 }
@@ -842,6 +845,417 @@ async function handleRequest(request, env) {
         env.BOIBIBLE_SHARES.delete(`flock:${flockId}:posts`)
       ]);
       return jsonResponse(request, { ok: true }, 200, { 'Cache-Control': 'no-store' });
+    }
+
+    // --- Devote v4.0: Zero-Knowledge Accounts, D1 Vaults & Direct @username Link Requests ---
+    async function authSession() {
+      if (!env.DEVOTE_DB) return null;
+      const auth = request.headers.get('Authorization') || '';
+      if (!auth.startsWith('Bearer ')) return null;
+      const token = auth.slice(7).trim();
+      if (!token || token.length < 16 || token.length > 128) return null;
+      const tokenHash = await sha256Hex(token);
+      const row = await env.DEVOTE_DB.prepare(
+        `SELECT s.username_lower, u.username_display, s.expires_at
+         FROM sessions s JOIN users u ON s.username_lower = u.username_lower
+         WHERE s.token_hash = ?`
+      ).bind(tokenHash).first();
+      if (!row || Number(row.expires_at) < Date.now()) return null;
+      return { usernameLower: row.username_lower, usernameDisplay: row.username_display, tokenHash };
+    }
+
+    async function createSession(usernameLower) {
+      const sessionToken = generateToken(32);
+      const tokenHash = await sha256Hex(sessionToken);
+      const expiresAt = Date.now() + SESSION_TTL_MS;
+      await env.DEVOTE_DB.prepare(
+        `INSERT INTO sessions (token_hash, username_lower, expires_at) VALUES (?, ?, ?)`
+      ).bind(tokenHash, usernameLower, expiresAt).run();
+      return sessionToken;
+    }
+
+    if (request.method === 'POST' && url.pathname === '/auth/check') {
+      if (!env.DEVOTE_DB) return jsonResponse(request, { error: 'Accounts unavailable' }, 503);
+      let body;
+      try { body = await request.json(); } catch { return jsonResponse(request, { error: 'Invalid JSON' }, 400); }
+      const raw = String(body?.username || '').trim().replace(/^@+/, '');
+      if (!USERNAME_RE.test(raw)) {
+        return jsonResponse(request, { available: false, invalid: true, error: 'Use 3–24 letters, numbers, _ or -' }, 200);
+      }
+      const lower = raw.toLowerCase();
+      const user = await env.DEVOTE_DB.prepare(
+        `SELECT username_display, auth_salt, sec_question FROM users WHERE username_lower = ?`
+      ).bind(lower).first();
+      if (!user) {
+        return jsonResponse(request, { available: true }, 200, { 'Cache-Control': 'no-store' });
+      }
+      return jsonResponse(
+        request,
+        {
+          available: false,
+          username: user.username_display,
+          authSalt: user.auth_salt,
+          hasSecQuestion: Boolean(user.sec_question),
+          secQuestion: user.sec_question || ''
+        },
+        200,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
+    if (request.method === 'POST' && url.pathname === '/auth/register') {
+      if (!env.DEVOTE_DB) return jsonResponse(request, { error: 'Accounts unavailable' }, 503);
+      let body;
+      try { body = await request.json(); } catch { return jsonResponse(request, { error: 'Invalid JSON' }, 400); }
+      const display = String(body?.username || '').trim().replace(/^@+/, '');
+      if (!USERNAME_RE.test(display)) {
+        return jsonResponse(request, { error: 'Username must be 3–24 letters, numbers, _ or -.' }, 400);
+      }
+      const lower = display.toLowerCase();
+      const authSalt = String(body?.authSalt || '').trim();
+      const authProof = String(body?.authProof || '').trim();
+      const recoveryProof = String(body?.recoveryProof || '').trim();
+      const wrappedKeyPw = validateCipherPayload(body?.wrappedKeyPw, 1024);
+      const wrappedKeyRec = validateCipherPayload(body?.wrappedKeyRec, 1024);
+      if (!authSalt || authSalt.length < 16 || !authProof || authProof.length < 20 || !recoveryProof || recoveryProof.length < 20 || !wrappedKeyPw || !wrappedKeyRec) {
+        return jsonResponse(request, { error: 'Incomplete registration payload' }, 400);
+      }
+
+      const secQuestion = typeof body?.secQuestion === 'string' ? body.secQuestion.trim().slice(0, 140) : '';
+      const secProof = typeof body?.secProof === 'string' ? body.secProof.trim() : '';
+      const wrappedKeySec = body?.wrappedKeySec ? validateCipherPayload(body.wrappedKeySec, 1024) : null;
+
+      const existing = await env.DEVOTE_DB.prepare(`SELECT 1 FROM users WHERE username_lower = ?`).bind(lower).first();
+      if (existing) {
+        return jsonResponse(request, { error: 'That username is already taken.' }, 409);
+      }
+
+      const [authHash, recoveryHash, secHash] = await Promise.all([
+        sha256Hex(authProof),
+        sha256Hex(recoveryProof),
+        secQuestion && secProof && wrappedKeySec ? sha256Hex(secProof) : Promise.resolve(null)
+      ]);
+
+      await env.DEVOTE_DB.prepare(
+        `INSERT INTO users (username_lower, username_display, auth_salt, auth_hash, recovery_hash, wrapped_key_pw, wrapped_key_rec, sec_question, sec_hash, wrapped_key_sec, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        lower,
+        display,
+        authSalt,
+        authHash,
+        recoveryHash,
+        JSON.stringify(wrappedKeyPw),
+        JSON.stringify(wrappedKeyRec),
+        secHash ? secQuestion : null,
+        secHash,
+        secHash ? JSON.stringify(wrappedKeySec) : null,
+        Date.now()
+      ).run();
+
+      const sessionToken = await createSession(lower);
+      console.log(JSON.stringify({ event: 'user_registered', user: lower }));
+      return jsonResponse(
+        request,
+        { ok: true, username: display, sessionToken },
+        201,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
+    if (request.method === 'POST' && url.pathname === '/auth/login') {
+      if (!env.DEVOTE_DB) return jsonResponse(request, { error: 'Accounts unavailable' }, 503);
+      let body;
+      try { body = await request.json(); } catch { return jsonResponse(request, { error: 'Invalid JSON' }, 400); }
+      const lower = String(body?.username || '').trim().replace(/^@+/, '').toLowerCase();
+      const authProof = String(body?.authProof || '').trim();
+      if (!lower || !authProof) {
+        return jsonResponse(request, { error: 'Username and password required' }, 400);
+      }
+      const user = await env.DEVOTE_DB.prepare(
+        `SELECT username_lower, username_display, auth_hash, wrapped_key_pw, sec_question FROM users WHERE username_lower = ?`
+      ).bind(lower).first();
+      if (!user) return jsonResponse(request, { error: 'Invalid username or password.' }, 401);
+
+      const providedHash = await sha256Hex(authProof);
+      if (providedHash !== user.auth_hash) {
+        return jsonResponse(request, { error: 'Invalid username or password.' }, 401);
+      }
+
+      const sessionToken = await createSession(lower);
+      const vault = await env.DEVOTE_DB.prepare(
+        `SELECT ct, iv, updated_at FROM vaults WHERE username_lower = ?`
+      ).bind(lower).first();
+
+      return jsonResponse(
+        request,
+        {
+          ok: true,
+          username: user.username_display,
+          sessionToken,
+          wrappedKeyPw: JSON.parse(user.wrapped_key_pw),
+          hasSecQuestion: Boolean(user.sec_question),
+          secQuestion: user.sec_question || '',
+          vault: vault ? { ct: vault.ct, iv: vault.iv, updatedAt: vault.updated_at } : null
+        },
+        200,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
+    if (request.method === 'POST' && url.pathname === '/auth/recover') {
+      if (!env.DEVOTE_DB) return jsonResponse(request, { error: 'Accounts unavailable' }, 503);
+      let body;
+      try { body = await request.json(); } catch { return jsonResponse(request, { error: 'Invalid JSON' }, 400); }
+      const lower = String(body?.username || '').trim().replace(/^@+/, '').toLowerCase();
+      const method = body?.method === 'question' ? 'question' : 'code';
+      const proof = String(body?.proof || '').trim();
+      if (!lower || !proof) return jsonResponse(request, { error: 'Username and recovery proof required' }, 400);
+
+      const user = await env.DEVOTE_DB.prepare(
+        `SELECT username_lower, username_display, recovery_hash, wrapped_key_rec, sec_hash, wrapped_key_sec FROM users WHERE username_lower = ?`
+      ).bind(lower).first();
+      if (!user) return jsonResponse(request, { error: 'Account not found.' }, 404);
+
+      const providedHash = await sha256Hex(proof);
+      const expectedHash = method === 'question' ? user.sec_hash : user.recovery_hash;
+      const wrappedStr = method === 'question' ? user.wrapped_key_sec : user.wrapped_key_rec;
+      if (!expectedHash || !wrappedStr || providedHash !== expectedHash) {
+        return jsonResponse(request, { error: method === 'question' ? 'Incorrect security answer.' : 'Invalid recovery code.' }, 403);
+      }
+
+      // Step 1: verify & return wrapped vault key so client can unwrap locally
+      if (body?.verifyOnly) {
+        return jsonResponse(
+          request,
+          { ok: true, username: user.username_display, wrappedKey: JSON.parse(wrappedStr) },
+          200,
+          { 'Cache-Control': 'no-store' }
+        );
+      }
+
+      // Step 2: save new password credentials & re-wrapped vault key
+      const newAuthSalt = String(body?.newAuthSalt || '').trim();
+      const newAuthProof = String(body?.newAuthProof || '').trim();
+      const newWrappedKeyPw = validateCipherPayload(body?.newWrappedKeyPw, 1024);
+      if (!newAuthSalt || !newAuthProof || !newWrappedKeyPw) {
+        return jsonResponse(request, { error: 'New password credentials required' }, 400);
+      }
+      const newAuthHash = await sha256Hex(newAuthProof);
+
+      await env.DEVOTE_DB.prepare(
+        `UPDATE users SET auth_salt = ?, auth_hash = ?, wrapped_key_pw = ? WHERE username_lower = ?`
+      ).bind(newAuthSalt, newAuthHash, JSON.stringify(newWrappedKeyPw), lower).run();
+
+      // Also update recovery/security wrapped keys if client re-salted them
+      if (body?.newRecoveryProof && body?.newWrappedKeyRec) {
+        const validRec = validateCipherPayload(body.newWrappedKeyRec, 1024);
+        if (validRec) {
+          const newRecHash = await sha256Hex(String(body.newRecoveryProof));
+          await env.DEVOTE_DB.prepare(
+            `UPDATE users SET recovery_hash = ?, wrapped_key_rec = ? WHERE username_lower = ?`
+          ).bind(newRecHash, JSON.stringify(validRec), lower).run();
+        }
+      }
+
+      const sessionToken = await createSession(lower);
+      const vault = await env.DEVOTE_DB.prepare(
+        `SELECT ct, iv, updated_at FROM vaults WHERE username_lower = ?`
+      ).bind(lower).first();
+
+      return jsonResponse(
+        request,
+        {
+          ok: true,
+          username: user.username_display,
+          sessionToken,
+          vault: vault ? { ct: vault.ct, iv: vault.iv, updatedAt: vault.updated_at } : null
+        },
+        200,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
+    if (request.method === 'POST' && url.pathname === '/auth/update-credentials') {
+      const sess = await authSession();
+      if (!sess) return jsonResponse(request, { error: 'Unauthorized' }, 401);
+      let body;
+      try { body = await request.json(); } catch { return jsonResponse(request, { error: 'Invalid JSON' }, 400); }
+
+      if (body?.newAuthSalt && body?.newAuthProof && body?.newWrappedKeyPw) {
+        const validPw = validateCipherPayload(body.newWrappedKeyPw, 1024);
+        if (!validPw) return jsonResponse(request, { error: 'Invalid wrapped password key' }, 400);
+        const newAuthHash = await sha256Hex(String(body.newAuthProof));
+        await env.DEVOTE_DB.prepare(
+          `UPDATE users SET auth_salt = ?, auth_hash = ?, wrapped_key_pw = ? WHERE username_lower = ?`
+        ).bind(String(body.newAuthSalt), newAuthHash, JSON.stringify(validPw), sess.usernameLower).run();
+      }
+      if (body?.newRecoveryProof && body?.newWrappedKeyRec) {
+        const validRec = validateCipherPayload(body.newWrappedKeyRec, 1024);
+        if (validRec) {
+          const newRecHash = await sha256Hex(String(body.newRecoveryProof));
+          await env.DEVOTE_DB.prepare(
+            `UPDATE users SET recovery_hash = ?, wrapped_key_rec = ? WHERE username_lower = ?`
+          ).bind(newRecHash, JSON.stringify(validRec), sess.usernameLower).run();
+        }
+      }
+      if (body?.secQuestion && body?.secProof && body?.wrappedKeySec) {
+        const validSec = validateCipherPayload(body.wrappedKeySec, 1024);
+        if (validSec) {
+          const secHash = await sha256Hex(String(body.secProof));
+          await env.DEVOTE_DB.prepare(
+            `UPDATE users SET sec_question = ?, sec_hash = ?, wrapped_key_sec = ? WHERE username_lower = ?`
+          ).bind(String(body.secQuestion).trim().slice(0, 140), secHash, JSON.stringify(validSec), sess.usernameLower).run();
+        }
+      }
+      return jsonResponse(request, { ok: true }, 200, { 'Cache-Control': 'no-store' });
+    }
+
+    if (request.method === 'POST' && url.pathname === '/auth/logout') {
+      const sess = await authSession();
+      if (sess) {
+        await env.DEVOTE_DB.prepare(`DELETE FROM sessions WHERE token_hash = ?`).bind(sess.tokenHash).run();
+      }
+      return jsonResponse(request, { ok: true }, 200, { 'Cache-Control': 'no-store' });
+    }
+
+    if (url.pathname === '/vault') {
+      const sess = await authSession();
+      if (!sess) return jsonResponse(request, { error: 'Unauthorized' }, 401);
+
+      if (request.method === 'GET') {
+        const vault = await env.DEVOTE_DB.prepare(
+          `SELECT ct, iv, updated_at FROM vaults WHERE username_lower = ?`
+        ).bind(sess.usernameLower).first();
+        if (!vault) return jsonResponse(request, { empty: true }, 200, { 'Cache-Control': 'no-store' });
+        return jsonResponse(
+          request,
+          { ct: vault.ct, iv: vault.iv, updatedAt: vault.updated_at },
+          200,
+          { 'Cache-Control': 'no-store' }
+        );
+      }
+
+      if (request.method === 'PUT') {
+        let payload;
+        try { payload = await request.json(); } catch { return jsonResponse(request, { error: 'Invalid JSON' }, 400); }
+        const valid = validateCipherPayload(payload, 240000);
+        if (!valid) return jsonResponse(request, { error: 'Encrypted payload (ct, iv) required' }, 400);
+        const now = Date.now();
+        await env.DEVOTE_DB.prepare(
+          `INSERT INTO vaults (username_lower, ct, iv, updated_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT(username_lower) DO UPDATE SET ct = excluded.ct, iv = excluded.iv, updated_at = excluded.updated_at`
+        ).bind(sess.usernameLower, valid.ct, valid.iv, now).run();
+        return jsonResponse(request, { ok: true, updatedAt: now }, 200, { 'Cache-Control': 'no-store' });
+      }
+    }
+
+    // Direct @username Connection Requests
+    if (request.method === 'POST' && url.pathname === '/links/request') {
+      const sess = await authSession();
+      if (!sess) return jsonResponse(request, { error: 'Sign in required' }, 401);
+      let body;
+      try { body = await request.json(); } catch { return jsonResponse(request, { error: 'Invalid JSON' }, 400); }
+      const toLower = String(body?.toUsername || '').trim().replace(/^@+/, '').toLowerCase();
+      const requestRole = body?.requestRole === 'acolyte' ? 'acolyte' : 'pastor';
+      const channelKey = String(body?.channelKey || '').trim();
+      if (!toLower || !channelKey || channelKey.length < 16 || channelKey.length > 64) {
+        return jsonResponse(request, { error: 'Target username and channel key required' }, 400);
+      }
+      if (toLower === sess.usernameLower) {
+        return jsonResponse(request, { error: 'You cannot send a request to yourself.' }, 400);
+      }
+      const target = await env.DEVOTE_DB.prepare(
+        `SELECT username_lower, username_display FROM users WHERE username_lower = ?`
+      ).bind(toLower).first();
+      if (!target) {
+        return jsonResponse(request, { error: `No Devote account found for @${toLower}.` }, 404);
+      }
+
+      const channelId = generateShortId(10);
+      const ownerToken = generateToken(24);
+      const pastorToken = generateToken(24);
+      const [ownerHash, pastorHash] = await Promise.all([sha256Hex(ownerToken), sha256Hex(pastorToken)]);
+      await env.BOIBIBLE_SHARES.put(
+        `ch:${channelId}:meta`,
+        JSON.stringify({ ownerHash, pastorHash, createdAt: Date.now() }),
+        { expirationTtl: CHANNEL_META_TTL }
+      );
+
+      const reqId = generateShortId(10);
+      const recipientToken = requestRole === 'pastor' ? pastorToken : ownerToken;
+      const myToken = requestRole === 'pastor' ? ownerToken : pastorToken;
+      await env.DEVOTE_DB.prepare(
+        `INSERT INTO link_requests (id, from_user, from_display, to_user, request_role, channel_id, channel_key, recipient_token, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(reqId, sess.usernameLower, sess.usernameDisplay, target.username_lower, requestRole, channelId, channelKey, recipientToken, Date.now()).run();
+
+      return jsonResponse(
+        request,
+        { ok: true, id: reqId, channelId, myToken, toDisplay: target.username_display },
+        201,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
+    if (request.method === 'GET' && url.pathname === '/links/requests') {
+      const sess = await authSession();
+      if (!sess) return jsonResponse(request, { error: 'Unauthorized' }, 401);
+      const cutoff = Date.now() - LINK_REQ_TTL_MS;
+      const { results } = await env.DEVOTE_DB.prepare(
+        `SELECT id, from_display, request_role, created_at FROM link_requests
+         WHERE to_user = ? AND created_at > ? ORDER BY created_at DESC LIMIT 20`
+      ).bind(sess.usernameLower, cutoff).all();
+      return jsonResponse(
+        request,
+        {
+          requests: (results || []).map((r) => ({
+            id: r.id,
+            fromDisplay: r.from_display,
+            requestRole: r.request_role,
+            createdAt: r.created_at
+          }))
+        },
+        200,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
+    const linkRespMatch = url.pathname.match(/^\/links\/requests\/([a-z0-9]{6,16})\/respond$/);
+    if (request.method === 'POST' && linkRespMatch) {
+      const sess = await authSession();
+      if (!sess) return jsonResponse(request, { error: 'Unauthorized' }, 401);
+      const reqId = linkRespMatch[1];
+      let body;
+      try { body = await request.json(); } catch { return jsonResponse(request, { error: 'Invalid JSON' }, 400); }
+      const accept = Boolean(body?.accept);
+
+      const row = await env.DEVOTE_DB.prepare(
+        `SELECT * FROM link_requests WHERE id = ? AND to_user = ?`
+      ).bind(reqId, sess.usernameLower).first();
+      if (!row) return jsonResponse(request, { error: 'Request not found or already handled.' }, 404);
+
+      await env.DEVOTE_DB.prepare(`DELETE FROM link_requests WHERE id = ?`).bind(reqId).run();
+
+      if (!accept) {
+        await env.BOIBIBLE_SHARES.delete(`ch:${row.channel_id}:meta`).catch(() => {});
+        return jsonResponse(request, { ok: true, accepted: false }, 200, { 'Cache-Control': 'no-store' });
+      }
+
+      return jsonResponse(
+        request,
+        {
+          ok: true,
+          accepted: true,
+          fromDisplay: row.from_display,
+          requestRole: row.request_role,
+          channelId: row.channel_id,
+          channelKey: row.channel_key,
+          recipientToken: row.recipient_token
+        },
+        200,
+        { 'Cache-Control': 'no-store' }
+      );
     }
 
     return jsonResponse(request, { error: 'Not found' }, 404);

@@ -1,7 +1,7 @@
 // Zero-Knowledge Encrypted Flock Community Board (Confessions + Pastor Announcements + Amen)
 // Penance data is NEVER written to or read from the shared Flock room.
 
-import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=114';
+import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=115';
 
 const VOTER_ID_KEY = 'devote_flock_voter_v1';
 

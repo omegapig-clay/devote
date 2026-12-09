@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=114" />
+  <link rel="stylesheet" href="./styles.css?v=115" />
 </head>
 <body>
   <div class="app-shell">
@@ -364,6 +364,13 @@
 
         <div class="flock-summary-banner" id="flock-summary-banner" hidden>
           <span id="flock-summary-text"></span>
+        </div>
+
+        <div id="flock-link-requests-section" class="pastor-section" hidden style="margin-bottom: 14px;">
+          <div class="pastor-section-header">
+            <span class="settings-group-title">Connection Requests</span>
+          </div>
+          <div id="flock-link-requests-list" class="pastor-stack"></div>
         </div>
 
         <div id="flock-page-list" class="pastor-stack"></div>
@@ -772,7 +779,35 @@
 
         <hr class="divider" />
 
+        <!-- Account (Optional Zero-Knowledge Username & Password) -->
+        <div class="settings-group-title">Account (Optional)</div>
+        <div id="account-signed-out">
+          <p class="setting-desc">Claim a unique <strong>@username</strong> so Pastors and Acolytes always see your exact name, sync automatically across devices, and connect directly by @username.</p>
+          <div class="backup-actions" style="margin-top: 8px;">
+            <button class="primary-btn btn-sm" id="btn-open-register" type="button">Create Account</button>
+            <button class="ghost-btn btn-sm" id="btn-open-login" type="button">Sign In</button>
+          </div>
+        </div>
+        <div id="account-signed-in" hidden>
+          <div class="setting-row" style="margin-bottom: 8px;">
+            <div>
+              <div class="setting-label" id="account-username-label">@username</div>
+              <div class="setting-desc" id="account-sync-desc">Synced across devices.</div>
+            </div>
+            <span class="prayer-badge is-resolved">Signed In</span>
+          </div>
+          <div class="backup-actions">
+            <button class="primary-btn btn-sm" id="btn-account-sync-now" type="button">Sync Now</button>
+            <button class="ghost-btn btn-sm" id="btn-account-recovery" type="button">Recovery Backup</button>
+            <button class="ghost-btn btn-sm" id="btn-account-security" type="button">Password &amp; Question</button>
+            <button class="danger-text-btn" id="btn-account-logout" type="button">Sign Out</button>
+          </div>
+        </div>
+
+        <hr class="divider" />
+
         <!-- Device Sync (Phone <-> Laptop) -->
+        <div id="legacy-sync-section">
         <div class="settings-group-title">Device Sync (Phone &harr; Laptop)</div>
         <p class="setting-desc">Sync between your phone and laptop. Your 4-digit PIN stays per-device.</p>
 
@@ -800,6 +835,7 @@
             <p class="setting-desc">Scan with your phone's camera to pair.</p>
           </div>
         </div>
+        </div>
 
         <hr class="divider" />
 
@@ -824,7 +860,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=28" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">Devote v3.6</div>
+              <div class="setting-label">Devote v4.0</div>
               <div class="setting-desc">Personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -1049,6 +1085,14 @@
       <div class="pastor-modal-body">
         <!-- PANEL: MY PASTORS (Acolyte & Disciple View) -->
         <div id="pastor-panel-mine" class="pastor-panel">
+          <!-- Incoming @username Connection Requests -->
+          <div id="pastor-link-requests-section" class="pastor-section" hidden>
+            <div class="pastor-section-header">
+              <span class="settings-group-title">Connection Requests</span>
+            </div>
+            <div id="pastor-link-requests-list" class="pastor-stack"></div>
+          </div>
+
           <!-- Incoming Assignments from Pastors -->
           <div id="pastor-inbox-section" class="pastor-section" hidden>
             <div class="pastor-section-header">
@@ -1059,6 +1103,14 @@
 
           <!-- Invite a Pastor Form -->
           <div id="pastor-invite-create" class="pastor-invite-box" hidden>
+            <div id="add-pastor-by-username-box" hidden style="margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border);">
+              <label for="input-add-pastor-username" style="display:block; font-size:0.84rem; font-weight:600; margin-bottom:6px;">Add Pastor by @username</label>
+              <div class="pastor-invite-url-row">
+                <input type="text" id="input-add-pastor-username" class="text-input" placeholder="@username" maxlength="25" />
+                <button class="primary-btn btn-sm" id="btn-send-pastor-req" type="button">Send Request</button>
+              </div>
+              <p class="setting-desc" style="margin-top:6px;">Or create a one-time 15-min link below:</p>
+            </div>
             <form id="pastor-invite-form" class="pastor-inline-form">
               <div class="field">
                 <label for="input-my-alias">Your Alias <span class="field-hint">(shown to your Pastor)</span></label>
@@ -1136,6 +1188,14 @@
         <button class="icon-btn icon-btn-sm" id="btn-close-create-acolyte-invite" type="button" aria-label="Close">✕</button>
       </div>
       <form id="create-acolyte-invite-form" class="modal-form">
+        <div id="add-acolyte-by-username-box" hidden style="padding-bottom: 12px; border-bottom: 1px solid var(--border);">
+          <label for="input-add-acolyte-username" style="display:block; font-size:0.84rem; font-weight:600; margin-bottom:6px;">Add Acolyte by @username</label>
+          <div class="pastor-invite-url-row">
+            <input type="text" id="input-add-acolyte-username" class="text-input" placeholder="@username" maxlength="25" />
+            <button class="primary-btn btn-sm" id="btn-send-acolyte-req" type="button">Send Request</button>
+          </div>
+          <p class="setting-desc" style="margin-top:6px;">Or generate a one-time 15-min invite link below:</p>
+        </div>
         <p class="setting-desc">Create a one-time 15-minute link to invite an Acolyte into your Flock.</p>
         <div class="field">
           <label for="input-pastor-invite-name">Your Name <span class="field-hint">(shown to your Acolyte)</span></label>
@@ -1472,13 +1532,157 @@
     </div>
   </div>
 
+  <!-- ACCOUNT AUTH MODAL (Sign In / Create Account / Recover Password) -->
+  <div class="modal-backdrop" id="auth-modal" hidden aria-modal="true" role="dialog" aria-labelledby="auth-modal-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="auth-modal-heading">Devote Account</h2>
+        <button class="icon-btn icon-btn-sm" id="btn-close-auth" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="role-onboarding-body">
+        <div class="pastor-subtabs" id="auth-tabs" role="tablist" aria-label="Account actions">
+          <button class="sub-tab is-active" data-auth-tab="login" id="auth-tab-login" type="button" role="tab" aria-selected="true">Sign In</button>
+          <button class="sub-tab" data-auth-tab="register" id="auth-tab-register" type="button" role="tab" aria-selected="false">Create Account</button>
+          <button class="sub-tab" data-auth-tab="recover" id="auth-tab-recover" type="button" role="tab" aria-selected="false">Recover</button>
+        </div>
+
+        <!-- Sign In Form -->
+        <form id="auth-login-form" class="modal-form" style="padding: 0;">
+          <div class="field">
+            <label for="input-login-username">Username</label>
+            <input type="text" id="input-login-username" class="text-input" placeholder="@username" autocomplete="username" maxlength="25" required />
+          </div>
+          <div class="field">
+            <label for="input-login-password">Password</label>
+            <input type="password" id="input-login-password" class="text-input" autocomplete="current-password" required />
+          </div>
+          <p class="setting-desc" id="auth-login-error" style="color: var(--danger);" hidden></p>
+          <div class="modal-actions">
+            <div class="modal-actions-right">
+              <button class="primary-btn" id="btn-submit-login" type="submit">Sign In</button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Create Account Form -->
+        <form id="auth-register-form" class="modal-form" style="padding: 0;" hidden>
+          <p class="setting-desc">Your existing local prayers, confessions, and Flock links will automatically sync into your new account. No email needed.</p>
+          <div class="field">
+            <label for="input-reg-username">Choose Username <span class="field-hint">(3–24 chars: letters, numbers, _ or -)</span></label>
+            <input type="text" id="input-reg-username" class="text-input" placeholder="e.g., pigClay" autocomplete="username" maxlength="24" required />
+            <span class="setting-desc" id="reg-username-status"></span>
+          </div>
+          <div class="field">
+            <label for="input-reg-password">Password <span class="field-hint">(at least 6 characters)</span></label>
+            <input type="password" id="input-reg-password" class="text-input" autocomplete="new-password" minlength="6" required />
+          </div>
+          <div class="field">
+            <label for="input-reg-sec-q">Backup Security Question <span class="field-hint">(optional — extra protection against lockout)</span></label>
+            <input type="text" id="input-reg-sec-q" class="text-input" placeholder="e.g., First pet's name?" maxlength="140" />
+          </div>
+          <div class="field">
+            <label for="input-reg-sec-a">Security Answer <span class="field-hint">(case-insensitive)</span></label>
+            <input type="text" id="input-reg-sec-a" class="text-input" placeholder="Your answer" maxlength="100" />
+          </div>
+          <p class="setting-desc" id="auth-reg-error" style="color: var(--danger);" hidden></p>
+          <div class="modal-actions">
+            <div class="modal-actions-right">
+              <button class="primary-btn" id="btn-submit-register" type="submit">Create Account</button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Recover Password Form -->
+        <form id="auth-recover-form" class="modal-form" style="padding: 0;" hidden>
+          <p class="setting-desc">Reset your password using your Recovery Code or your Security Question without losing your encrypted vault.</p>
+          <div class="field">
+            <label for="input-rec-username">Username</label>
+            <div class="pastor-invite-url-row">
+              <input type="text" id="input-rec-username" class="text-input" placeholder="@username" maxlength="25" required />
+              <button class="ghost-btn btn-sm" id="btn-rec-lookup" type="button">Find</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="select-rec-method">Recovery Method</label>
+            <select id="select-rec-method" class="select-input">
+              <option value="code">Recovery Code (DEVOTE-...)</option>
+              <option value="question" id="opt-rec-question" hidden>Security Question</option>
+            </select>
+          </div>
+          <p class="setting-desc" id="rec-question-display" hidden style="font-weight: 600; color: var(--ink);"></p>
+          <div class="field">
+            <label for="input-rec-secret" id="label-rec-secret">Recovery Code</label>
+            <input type="text" id="input-rec-secret" class="text-input" placeholder="DEVOTE-XXXX-XXXX-XXXX" required />
+          </div>
+          <div class="field">
+            <label for="input-rec-new-pw">New Password <span class="field-hint">(6+ characters)</span></label>
+            <input type="password" id="input-rec-new-pw" class="text-input" minlength="6" required />
+          </div>
+          <p class="setting-desc" id="auth-rec-error" style="color: var(--danger);" hidden></p>
+          <div class="modal-actions">
+            <div class="modal-actions-right">
+              <button class="primary-btn" id="btn-submit-recover" type="submit">Reset Password &amp; Sign In</button>
+            </div>
+          </div>
+        </form>
+
+        <!-- Recovery Code Backup Screen (shown after sign-up/reset or from Settings) -->
+        <div id="auth-recovery-view" hidden style="display:flex; flex-direction:column; gap:12px;">
+          <p class="setting-desc">Save this <strong>Recovery Code</strong> somewhere safe (Notes, password manager, or download the backup file). If you ever forget your password, this code unlocks your sanctuary.</p>
+          <div class="recovery-code-box" id="recovery-code-display">DEVOTE-XXXX-XXXX-XXXX</div>
+          <div class="backup-actions">
+            <button class="primary-btn btn-sm" id="btn-copy-recovery-code" type="button">Copy Code</button>
+            <button class="ghost-btn btn-sm" id="btn-download-recovery-file" type="button">Download Backup (.txt)</button>
+          </div>
+          <div class="modal-actions">
+            <div class="modal-actions-right">
+              <button class="ghost-btn" id="btn-done-recovery-view" type="button">Done</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SIGNED-IN PASSWORD & SECURITY QUESTION UPDATE MODAL -->
+  <div class="modal-backdrop" id="account-security-modal" hidden aria-modal="true" role="dialog" aria-labelledby="account-security-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="account-security-heading">Password &amp; Recovery Question</h2>
+        <button class="icon-btn icon-btn-sm" id="btn-close-account-security" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="account-security-form" class="modal-form">
+        <p class="setting-desc">Update your password or set a backup Security Question right from this signed-in device.</p>
+        <div class="field">
+          <label for="input-sec-new-pw">New Password <span class="field-hint">(optional — leave blank to keep current)</span></label>
+          <input type="password" id="input-sec-new-pw" class="text-input" minlength="6" autocomplete="new-password" />
+        </div>
+        <div class="field">
+          <label for="input-sec-update-q">Security Question <span class="field-hint">(optional)</span></label>
+          <input type="text" id="input-sec-update-q" class="text-input" placeholder="e.g., First pet's name?" maxlength="140" />
+        </div>
+        <div class="field">
+          <label for="input-sec-update-a">Security Answer</label>
+          <input type="text" id="input-sec-update-a" class="text-input" placeholder="Your answer" maxlength="100" />
+        </div>
+        <p class="setting-desc" id="account-sec-error" style="color: var(--danger);" hidden></p>
+        <div class="modal-actions">
+          <div class="modal-actions-right">
+            <button class="ghost-btn" id="btn-cancel-account-security" type="button">Cancel</button>
+            <button class="primary-btn" id="btn-submit-account-security" type="submit">Save Changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- AUTO-BLANK PRIVACY CURTAIN (shown when app/tab loses focus) -->
   <div class="privacy-curtain" id="privacy-curtain" hidden aria-hidden="true"></div>
 
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=114"></script>
-  <script type="module" src="./app.js?v=114"></script>
+  <script src="./base-content.js?v=115"></script>
+  <script type="module" src="./app.js?v=115"></script>
 </body>
 </html>

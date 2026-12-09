@@ -3656,3 +3656,18 @@ code {
   border-radius: var(--radius-sm);
   display: block;
 }
+
+/* Devote v4.0: Recovery Code Box */
+.recovery-code-box {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  border: 1px solid var(--accent);
+  color: var(--ink);
+  user-select: all;
+}
