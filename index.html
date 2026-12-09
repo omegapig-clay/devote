@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=113" />
+  <link rel="stylesheet" href="./styles.css?v=114" />
 </head>
 <body>
   <div class="app-shell">
@@ -137,9 +137,15 @@
               <span class="checkin-label">Mark as read today</span>
             </button>
             <div class="prayer-footer-links">
-              <button class="text-btn" id="btn-card-today-prayer" type="button" title="Share prayer as PNG card">Card</button>
-              <button class="text-btn" id="btn-share-today-prayer" type="button" title="Share prayer link">Share</button>
-              <button class="text-btn" id="btn-edit-today-prayer" type="button">Edit</button>
+              <button class="icon-btn icon-btn-sm fav-star-btn" id="btn-fav-today-prayer" type="button" title="Favorite prayer" aria-label="Favorite prayer" aria-pressed="false">☆</button>
+              <div class="card-more-wrap">
+                <button class="icon-btn icon-btn-sm card-more-btn" id="btn-today-prayer-more" type="button" title="More options" aria-label="More prayer options" aria-expanded="false">⋯</button>
+                <div class="card-more-menu" id="today-prayer-more-menu" hidden>
+                  <button class="card-more-item" id="btn-card-today-prayer" type="button">Save Card to Phone</button>
+                  <button class="card-more-item" id="btn-share-today-prayer" type="button">Share Link</button>
+                  <button class="card-more-item" id="btn-edit-today-prayer" type="button">Edit Prayer</button>
+                </div>
+              </div>
             </div>
           </div>
         </article>
@@ -160,6 +166,9 @@
               <span class="assigned-pill" id="mantra-assigned" hidden></span>
             </div>
             <div class="mantra-top-actions">
+              <button class="icon-btn icon-btn-sm" id="btn-card-today-verse" type="button" title="Save verse card to phone" aria-label="Save verse card to phone">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </button>
               <button class="icon-btn icon-btn-sm" id="btn-shuffle-mantra" type="button" title="Shuffle verse" aria-label="Shuffle verse">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h1.4c1.3 0 2.5-.6 3.3-1.7l6.1-8.6c.7-1.1 2-1.7 3.3-1.7H22"/><path d="m18 2 4 4-4 4"/><path d="M2 6h1.9c1.5 0 2.9.9 3.6 2.2"/><path d="M22 18h-5.9c-1.3 0-2.6-.7-3.3-1.8l-.5-.8"/><path d="m18 14 4 4-4 4"/></svg>
               </button>
@@ -206,11 +215,16 @@
               <button class="text-btn" id="btn-share-today-reflection" type="button" title="Share today's check-in & reflection">Share</button>
             </div>
           </div>
+          <div class="reflection-periods" id="reflection-period-tabs" role="tablist" aria-label="Reflection time of day">
+            <button class="reflection-period-btn is-active" data-refl-period="morning" type="button" role="tab" aria-selected="true">Morning</button>
+            <button class="reflection-period-btn" data-refl-period="midday" type="button" role="tab" aria-selected="false">Midday</button>
+            <button class="reflection-period-btn" data-refl-period="night" type="button" role="tab" aria-selected="false">Night</button>
+          </div>
           <textarea
             id="reflection-input"
             class="reflection-input"
             rows="4"
-            placeholder="Write a brief thought, intention, or check-in note for today..."
+            placeholder="Write a brief thought, intention, or check-in note for this part of the day..."
           ></textarea>
         </section>
       </section>
@@ -235,8 +249,24 @@
         <!-- Sub-view: Prayers -->
         <div id="subview-prayers">
           <div class="library-controls">
-            <input type="search" id="prayer-search" class="text-input" placeholder="Search prayers or intentions..." aria-label="Search prayers" />
-            <div class="tag-filter" id="tag-filter" role="group" aria-label="Filter by intention"></div>
+            <input type="search" id="prayer-search" class="text-input" placeholder="Search prayers, authors, or tags..." aria-label="Search prayers" />
+            <div class="library-filter-row">
+              <select id="select-prayer-tag" class="select-input btn-sm" aria-label="Filter by tag">
+                <option value="All">All Tags</option>
+              </select>
+              <select id="select-prayer-author" class="select-input btn-sm" aria-label="Filter by author">
+                <option value="All">All Authors</option>
+              </select>
+              <select id="select-prayer-sort" class="select-input btn-sm" aria-label="Sort prayers">
+                <option value="custom">Sort: Custom</option>
+                <option value="favorites">Sort: Favorites First</option>
+                <option value="author">Sort: Author (A–Z)</option>
+                <option value="title">Sort: Title (A–Z)</option>
+                <option value="newest">Sort: Newest</option>
+                <option value="oldest">Sort: Oldest</option>
+              </select>
+              <button class="filter-pill" id="btn-filter-fav-prayers" type="button" aria-pressed="false">★ Favorites</button>
+            </div>
           </div>
           <div class="prayers-list" id="prayers-list"></div>
         </div>
@@ -794,7 +824,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=28" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">Devote v3.5.3</div>
+              <div class="setting-label">Devote v3.6</div>
               <div class="setting-desc">Personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -1017,16 +1047,7 @@
       </div>
 
       <div class="pastor-modal-body">
-        <div class="pastor-subtabs" role="tablist" aria-label="Pastor Link sections">
-          <button class="sub-tab is-active" id="pastor-tab-mine" data-pastor-tab="pastors" type="button" role="tab" aria-selected="true">
-            My Pastors <span class="nav-badge" id="pastor-inbox-count" hidden>0</span>
-          </button>
-          <button class="sub-tab" id="pastor-tab-flock" data-pastor-tab="flock" type="button" role="tab" aria-selected="false">
-            My Flock <span class="pastor-tab-count" id="flock-member-count"></span>
-          </button>
-        </div>
-
-        <!-- PANEL: MY PASTORS (Acolyte View) -->
+        <!-- PANEL: MY PASTORS (Acolyte & Disciple View) -->
         <div id="pastor-panel-mine" class="pastor-panel">
           <!-- Incoming Assignments from Pastors -->
           <div id="pastor-inbox-section" class="pastor-section" hidden>
@@ -1070,24 +1091,6 @@
             <div id="pastor-links-empty" class="pastor-empty">
               <p>No Pastors linked yet.</p>
               <p class="setting-desc">Generate a one-time invite link to let a Pastor check in on your daily devotion and send you prayers, verses, or penance.</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- PANEL: MY FLOCK (Pastor View) -->
-        <div id="pastor-panel-flock" class="pastor-panel" hidden>
-          <div class="pastor-section">
-            <div class="pastor-section-header">
-              <span class="settings-group-title">My Acolytes</span>
-              <div class="pastor-header-btns">
-                <button class="ghost-btn btn-sm" id="btn-refresh-flock" type="button">Refresh</button>
-                <button class="primary-btn btn-sm" id="btn-invite-acolyte-modal" type="button">+ Invite Acolyte</button>
-              </div>
-            </div>
-            <div id="flock-list" class="pastor-stack"></div>
-            <div id="flock-empty" class="pastor-empty">
-              <p>No Acolytes in your Flock yet.</p>
-              <p class="setting-desc">Share a one-time invite link to add a new Acolyte, or open an invite link an Acolyte sends you.</p>
             </div>
           </div>
         </div>
@@ -1447,13 +1450,35 @@
     </div>
   </div>
 
+  <!-- SAVE PRAYER / VERSE CARD TO PHONE MODAL -->
+  <div class="modal-backdrop" id="card-save-modal" hidden aria-modal="true" role="dialog" aria-labelledby="card-save-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="card-save-heading">Save Card to Phone</h2>
+        <button class="icon-btn icon-btn-sm" id="btn-close-card-save" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="role-onboarding-body">
+        <div class="card-save-preview-wrap">
+          <img id="card-save-preview-img" class="card-save-preview-img" alt="Prayer or Verse Card preview" />
+        </div>
+        <p class="setting-desc" style="text-align: center;">Tap <strong>Save / Share Image</strong> below, or press and hold the image to save it directly to your Photos.</p>
+        <div class="modal-actions">
+          <div class="modal-actions-right">
+            <button class="ghost-btn" id="btn-download-card-png" type="button">Download PNG</button>
+            <button class="primary-btn" id="btn-native-share-card" type="button">Save / Share Image</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- AUTO-BLANK PRIVACY CURTAIN (shown when app/tab loses focus) -->
   <div class="privacy-curtain" id="privacy-curtain" hidden aria-hidden="true"></div>
 
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=113"></script>
-  <script type="module" src="./app.js?v=113"></script>
+  <script src="./base-content.js?v=114"></script>
+  <script type="module" src="./app.js?v=114"></script>
 </body>
 </html>

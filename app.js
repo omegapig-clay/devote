@@ -10,16 +10,16 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=113';
+} from './js/crypto.js?v=114';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=113';
-import { createRitualController } from './js/ritual.js?v=113';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=113';
-import { renderQrToCanvas } from './js/qr.js?v=113';
-import { createGuideController } from './js/guide.js?v=113';
+} from './js/reminders.js?v=114';
+import { createRitualController } from './js/ritual.js?v=114';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=114';
+import { renderQrToCanvas } from './js/qr.js?v=114';
+import { createGuideController } from './js/guide.js?v=114';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -29,14 +29,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=113';
+} from './js/flock-board.js?v=114';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=113';
+} from './js/voice.js?v=114';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -105,6 +105,16 @@ import {
   let todayOffset = 0;
   let mantraOffset = 0;
   let activeTagFilter = 'All';
+  let activeAuthorFilter = 'All';
+  let activePrayerSort = 'custom'; // 'custom' | 'favorites' | 'author' | 'title' | 'newest' | 'oldest'
+  let favoritesOnlyFilter = false;
+  let activeReflectionPeriod = (() => {
+    const h = new Date().getHours();
+    if (h < 12) return 'morning';
+    if (h < 17) return 'midday';
+    return 'night';
+  })();
+  let pendingCardSave = null; // { blob, objectUrl, filename, title }
   let prayerSearchQuery = '';
   let affirmationSearchQuery = '';
   let confessionStatusFilter = 'all';
@@ -668,12 +678,20 @@ import {
       document.getElementById('quiet-body').textContent = displayPublic(prayer.body);
     }
 
-    // Check-in button state (per-prayer so multiple prayers can be marked read each day)
+    // Check-in & Favorite button state (per-prayer so multiple prayers can be marked read each day)
     const todayKey = getTodayKey();
     const todayEntry = state.checkins[todayKey];
     const isDone = prayer ? isPrayerReadInEntry(todayEntry, prayer) : Boolean(todayEntry?.checked);
     updateCheckinButton(document.getElementById('btn-checkin'), isDone);
     updateCheckinButton(document.getElementById('btn-quiet-checkin'), isDone);
+    const todayFavBtn = document.getElementById('btn-fav-today-prayer');
+    if (todayFavBtn && prayer) {
+      const isFav = Boolean(prayer.favorite);
+      todayFavBtn.textContent = isFav ? '★' : '☆';
+      todayFavBtn.classList.toggle('is-fav', isFav);
+      todayFavBtn.setAttribute('aria-pressed', String(isFav));
+      todayFavBtn.title = isFav ? 'Remove from favorites' : 'Add to favorites';
+    }
 
     // Begin Service button completed indicator
     const serviceBtn = document.getElementById('btn-begin-ritual');
@@ -705,10 +723,65 @@ import {
       weekContainer.appendChild(col);
     });
 
-    // Reflection input
+    // Multi-period Reflection input (Morning / Midday / Night)
+    renderTodayReflectionEditor(todayEntry);
+  }
+
+  function getDefaultReflectionPeriod() {
+    const h = new Date().getHours();
+    if (h < 12) return 'morning';
+    if (h < 17) return 'midday';
+    return 'night';
+  }
+
+  function getCheckinNotesMap(entry) {
+    if (entry && entry.notes && typeof entry.notes === 'object') {
+      return {
+        morning: String(entry.notes.morning || ''),
+        midday: String(entry.notes.midday || ''),
+        night: String(entry.notes.night || '')
+      };
+    }
+    const legacy = String(entry?.note || '');
+    const map = { morning: '', midday: '', night: '' };
+    if (legacy) {
+      map[activeReflectionPeriod || getDefaultReflectionPeriod()] = legacy;
+    }
+    return map;
+  }
+
+  function composeCombinedNote(notesMap) {
+    const parts = [];
+    const labels = [
+      ['morning', 'Morning'],
+      ['midday', 'Midday'],
+      ['night', 'Night']
+    ];
+    labels.forEach(([key, label]) => {
+      const t = String(notesMap?.[key] || '').trim();
+      if (t) parts.push({ label, text: t });
+    });
+    if (parts.length === 0) return '';
+    if (parts.length === 1) return parts[0].text;
+    return parts.map((p) => `${p.label}: ${p.text}`).join('\n\n');
+  }
+
+  function renderTodayReflectionEditor(todayEntry = state.checkins[getTodayKey()]) {
+    const notesMap = getCheckinNotesMap(todayEntry);
+    document.querySelectorAll('#reflection-period-tabs [data-refl-period]').forEach((btn) => {
+      const p = btn.dataset.reflPeriod;
+      const isActive = p === activeReflectionPeriod;
+      btn.classList.toggle('is-active', isActive);
+      btn.classList.toggle('has-note', Boolean(notesMap[p] && notesMap[p].trim()));
+      btn.setAttribute('aria-selected', String(isActive));
+    });
     const input = document.getElementById('reflection-input');
-    if (document.activeElement !== input) {
-      input.value = todayEntry?.note || '';
+    if (input) {
+      const periodLabel = activeReflectionPeriod === 'morning' ? 'this morning' : activeReflectionPeriod === 'midday' ? 'midday' : 'tonight';
+      input.placeholder = `Write a brief thought, intention, or check-in note for ${periodLabel}...`;
+      if (document.activeElement !== input) {
+        input.value = notesMap[activeReflectionPeriod] || '';
+      }
     }
   }
 
@@ -777,39 +850,97 @@ import {
     }
   }
 
-  function renderPrayersList() {
-    const tagContainer = document.getElementById('tag-filter');
-    const tags = ['All', ...Array.from(new Set(state.prayers.map((p) => p.tag).filter(Boolean)))];
-    if (!tags.includes(activeTagFilter)) activeTagFilter = 'All';
+  function closeAllCardMoreMenus() {
+    document.querySelectorAll('.card-more-menu:not([hidden])').forEach((m) => {
+      m.hidden = true;
+      const btn = m.parentElement?.querySelector('.card-more-btn');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    });
+  }
 
-    tagContainer.innerHTML = '';
-    if (tags.length > 1) {
-      tags.forEach((tag) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = `filter-pill ${tag === activeTagFilter ? 'is-active' : ''}`;
-        btn.textContent = tag;
-        btn.addEventListener('click', () => {
-          activeTagFilter = tag;
-          renderPrayersList();
-        });
-        tagContainer.appendChild(btn);
-      });
+  function togglePrayerFavorite(prayerId) {
+    const p = (state.prayers || []).find((x) => x.id === prayerId);
+    if (!p) return;
+    p.favorite = !p.favorite;
+    p.updatedAt = Date.now();
+    saveState();
+    renderPrayersList();
+    renderToday();
+    showToast(p.favorite ? 'Added to Favorites.' : 'Removed from Favorites.');
+  }
+
+  function renderPrayersList() {
+    // Populate Tag dropdown
+    const tagSelect = document.getElementById('select-prayer-tag');
+    const tags = ['All', ...Array.from(new Set(state.prayers.map((p) => p.tag).filter(Boolean))).sort((a, b) => a.localeCompare(b))];
+    if (!tags.includes(activeTagFilter)) activeTagFilter = 'All';
+    if (tagSelect) {
+      tagSelect.innerHTML = tags
+        .map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t === 'All' ? 'All Tags' : t)}</option>`)
+        .join('');
+      tagSelect.value = activeTagFilter;
+    }
+
+    // Populate Author dropdown
+    const authorSelect = document.getElementById('select-prayer-author');
+    const authors = Array.from(new Set(state.prayers.map((p) => (p.assignedBy || '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+    const hasPersonal = state.prayers.some((p) => !(p.assignedBy || '').trim());
+    const validAuthors = new Set(['All', ...authors, ...(hasPersonal ? ['__personal__'] : [])]);
+    if (!validAuthors.has(activeAuthorFilter)) activeAuthorFilter = 'All';
+    if (authorSelect) {
+      const opts = [
+        '<option value="All">All Authors</option>',
+        ...authors.map((a) => `<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`),
+        ...(hasPersonal ? ['<option value="__personal__">Personal / Unassigned</option>'] : [])
+      ];
+      authorSelect.innerHTML = opts.join('');
+      authorSelect.value = activeAuthorFilter;
+    }
+
+    // Sync Sort dropdown & Favorites filter button
+    const sortSelect = document.getElementById('select-prayer-sort');
+    if (sortSelect) sortSelect.value = activePrayerSort;
+    const favFilterBtn = document.getElementById('btn-filter-fav-prayers');
+    if (favFilterBtn) {
+      favFilterBtn.classList.toggle('is-active', favoritesOnlyFilter);
+      favFilterBtn.setAttribute('aria-pressed', String(favoritesOnlyFilter));
     }
 
     const listEl = document.getElementById('prayers-list');
     listEl.innerHTML = '';
 
     const q = prayerSearchQuery.trim().toLowerCase();
-    const filtered = state.prayers.filter((p) => {
+    let filtered = state.prayers.filter((p) => {
       const matchesTag = activeTagFilter === 'All' || p.tag === activeTagFilter;
+      const authorVal = (p.assignedBy || '').trim();
+      const matchesAuthor =
+        activeAuthorFilter === 'All' ||
+        (activeAuthorFilter === '__personal__' ? !authorVal : authorVal === activeAuthorFilter);
+      const matchesFav = !favoritesOnlyFilter || Boolean(p.favorite);
       const matchesQuery =
         !q ||
         p.title.toLowerCase().includes(q) ||
         p.body.toLowerCase().includes(q) ||
-        (p.tag || '').toLowerCase().includes(q);
-      return matchesTag && matchesQuery;
+        (p.tag || '').toLowerCase().includes(q) ||
+        authorVal.toLowerCase().includes(q);
+      return matchesTag && matchesAuthor && matchesFav && matchesQuery;
     });
+
+    if (activePrayerSort === 'favorites') {
+      filtered = [...filtered].sort((a, b) => (Number(Boolean(b.favorite)) - Number(Boolean(a.favorite))) || a.title.localeCompare(b.title));
+    } else if (activePrayerSort === 'author') {
+      filtered = [...filtered].sort((a, b) => {
+        const aa = (a.assignedBy || 'zzz').toLowerCase();
+        const bb = (b.assignedBy || 'zzz').toLowerCase();
+        return aa.localeCompare(bb) || a.title.localeCompare(b.title);
+      });
+    } else if (activePrayerSort === 'title') {
+      filtered = [...filtered].sort((a, b) => a.title.localeCompare(b.title));
+    } else if (activePrayerSort === 'newest') {
+      filtered = [...filtered].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    } else if (activePrayerSort === 'oldest') {
+      filtered = [...filtered].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    }
 
     if (filtered.length === 0) {
       listEl.innerHTML = `
@@ -821,7 +952,7 @@ import {
       return;
     }
 
-    const canReorder = activeTagFilter === 'All' && !q;
+    const canReorder = activePrayerSort === 'custom' && activeTagFilter === 'All' && activeAuthorFilter === 'All' && !favoritesOnlyFilter && !q;
 
     filtered.forEach((prayer) => {
       const realIndex = state.prayers.findIndex((p) => p.id === prayer.id);
@@ -837,6 +968,7 @@ import {
 
       const canSendToFlock = getAppRole() !== 'acolyte';
       const isPastorOnly = getAppRole() === 'pastor';
+      const isFav = Boolean(prayer.favorite);
 
       card.innerHTML = `
         <div class="prayer-item-top">
@@ -847,37 +979,67 @@ import {
         </div>
         <p class="prayer-item-preview">${escapeHtml(displayPublic(prayer.body))}</p>
         <div class="prayer-item-actions">
-          <div class="prayer-item-order">
-            ${canReorder ? `
-              <button class="icon-btn icon-btn-sm" data-action="up" ${realIndex === 0 ? 'disabled' : ''} title="Move up" aria-label="Move up">↑</button>
-              <button class="icon-btn icon-btn-sm" data-action="down" ${realIndex === state.prayers.length - 1 ? 'disabled' : ''} title="Move down" aria-label="Move down">↓</button>
-            ` : ''}
-          </div>
+          <span></span>
           <div class="prayer-item-buttons">
-            ${canSendToFlock ? '<button class="text-btn" data-action="send-acolyte" type="button">Send to Acolyte</button>' : ''}
-            <button class="text-btn" data-action="card" type="button">Card</button>
-            <button class="text-btn" data-action="share" type="button">Share</button>
-            ${!isPastorOnly ? '<button class="text-btn" data-action="read" type="button">Read now</button>' : ''}
-            <button class="ghost-btn btn-sm" data-action="edit" type="button">Edit</button>
+            <button class="icon-btn icon-btn-sm fav-star-btn${isFav ? ' is-fav' : ''}" data-action="fav" type="button" title="${isFav ? 'Remove from favorites' : 'Add to favorites'}" aria-label="Toggle favorite" aria-pressed="${isFav ? 'true' : 'false'}">${isFav ? '★' : '☆'}</button>
+            <div class="card-more-wrap">
+              <button class="icon-btn icon-btn-sm card-more-btn" data-action="more" type="button" title="More options" aria-label="More prayer options" aria-expanded="false">⋯</button>
+              <div class="card-more-menu" hidden>
+                ${!isPastorOnly ? '<button class="card-more-item" data-action="read" type="button">Read Now</button>' : ''}
+                <button class="card-more-item" data-action="edit" type="button">Edit</button>
+                <button class="card-more-item" data-action="card" type="button">Save Card to Phone</button>
+                <button class="card-more-item" data-action="share" type="button">Share Link</button>
+                ${canSendToFlock ? '<button class="card-more-item" data-action="send-acolyte" type="button">Send to Acolyte</button>' : ''}
+                ${canReorder ? `
+                  <div class="card-more-divider"></div>
+                  <button class="card-more-item" data-action="up" ${realIndex === 0 ? 'disabled' : ''} type="button">Move Up ↑</button>
+                  <button class="card-more-item" data-action="down" ${realIndex === state.prayers.length - 1 ? 'disabled' : ''} type="button">Move Down ↓</button>
+                ` : ''}
+              </div>
+            </div>
           </div>
         </div>
       `;
 
+      const moreBtn = card.querySelector('[data-action="more"]');
+      const moreMenu = card.querySelector('.card-more-menu');
+      moreBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const wasOpen = !moreMenu.hidden;
+        closeAllCardMoreMenus();
+        moreMenu.hidden = wasOpen;
+        moreBtn.setAttribute('aria-expanded', String(!wasOpen));
+      });
+
+      card.querySelector('[data-action="fav"]').addEventListener('click', () => togglePrayerFavorite(prayer.id));
       const sendBtn = card.querySelector('[data-action="send-acolyte"]');
       if (sendBtn) {
-        sendBtn.addEventListener('click', () => openSendToAcolyteModal({
-          kind: 'prayer',
-          title: prayer.title,
-          tag: prayer.tag || '',
-          body: prayer.body
-        }));
+        sendBtn.addEventListener('click', () => {
+          closeAllCardMoreMenus();
+          openSendToAcolyteModal({
+            kind: 'prayer',
+            title: prayer.title,
+            tag: prayer.tag || '',
+            body: prayer.body
+          });
+        });
       }
-      card.querySelector('[data-action="card"]').addEventListener('click', () => sharePrayerOrVerseCard(prayer, 'prayer'));
-      card.querySelector('[data-action="share"]').addEventListener('click', () => sharePrayerText(prayer));
-      card.querySelector('[data-action="edit"]').addEventListener('click', () => openPrayerModal(prayer));
+      card.querySelector('[data-action="card"]').addEventListener('click', () => {
+        closeAllCardMoreMenus();
+        openCardSaveModal(prayer, 'prayer');
+      });
+      card.querySelector('[data-action="share"]').addEventListener('click', () => {
+        closeAllCardMoreMenus();
+        sharePrayerText(prayer);
+      });
+      card.querySelector('[data-action="edit"]').addEventListener('click', () => {
+        closeAllCardMoreMenus();
+        openPrayerModal(prayer);
+      });
       const readBtn = card.querySelector('[data-action="read"]');
       if (readBtn) {
         readBtn.addEventListener('click', () => {
+          closeAllCardMoreMenus();
           const activeList = getActivePrayers();
           const activeIdx = activeList.findIndex((p) => p.id === prayer.id);
           if (activeIdx !== -1) {
@@ -890,9 +1052,9 @@ import {
       }
 
       const upBtn = card.querySelector('[data-action="up"]');
-      if (upBtn) upBtn.addEventListener('click', () => moveItem(state.prayers, realIndex, -1));
+      if (upBtn) upBtn.addEventListener('click', () => { closeAllCardMoreMenus(); moveItem(state.prayers, realIndex, -1); });
       const downBtn = card.querySelector('[data-action="down"]');
-      if (downBtn) downBtn.addEventListener('click', () => moveItem(state.prayers, realIndex, 1));
+      if (downBtn) downBtn.addEventListener('click', () => { closeAllCardMoreMenus(); moveItem(state.prayers, realIndex, 1); });
 
       listEl.appendChild(card);
     });
@@ -904,7 +1066,7 @@ import {
 
     const q = affirmationSearchQuery.trim().toLowerCase();
     const filtered = state.affirmations.filter((a) => {
-      return !q || a.text.toLowerCase().includes(q) || (a.tag || '').toLowerCase().includes(q);
+      return !q || a.text.toLowerCase().includes(q) || (a.tag || '').toLowerCase().includes(q) || (a.assignedBy || '').toLowerCase().includes(q);
     });
 
     if (filtered.length === 0) {
@@ -941,42 +1103,67 @@ import {
         </div>
         <p class="prayer-item-preview" style="font-style: italic; color: var(--ink);">“${escapeHtml(displayPublic(aff.text))}”</p>
         <div class="prayer-item-actions">
-          <div class="prayer-item-order">
-            ${canReorder ? `
-              <button class="icon-btn icon-btn-sm" data-action="up" ${realIndex === 0 ? 'disabled' : ''} title="Move up" aria-label="Move up">↑</button>
-              <button class="icon-btn icon-btn-sm" data-action="down" ${realIndex === state.affirmations.length - 1 ? 'disabled' : ''} title="Move down" aria-label="Move down">↓</button>
-            ` : ''}
-          </div>
+          <span></span>
           <div class="prayer-item-buttons">
-            ${canSendToFlock ? '<button class="text-btn" data-action="send-acolyte" type="button">Send to Acolyte</button>' : ''}
-            <button class="text-btn" data-action="card" type="button">Card</button>
-            <button class="text-btn" data-action="share" type="button">Share</button>
-            <button class="ghost-btn btn-sm" data-action="edit" type="button">Edit</button>
+            <div class="card-more-wrap">
+              <button class="icon-btn icon-btn-sm card-more-btn" data-action="more" type="button" title="More options" aria-label="More verse options" aria-expanded="false">⋯</button>
+              <div class="card-more-menu" hidden>
+                <button class="card-more-item" data-action="edit" type="button">Edit</button>
+                <button class="card-more-item" data-action="card" type="button">Save Card to Phone</button>
+                <button class="card-more-item" data-action="share" type="button">Share Link</button>
+                ${canSendToFlock ? '<button class="card-more-item" data-action="send-acolyte" type="button">Send to Acolyte</button>' : ''}
+                ${canReorder ? `
+                  <div class="card-more-divider"></div>
+                  <button class="card-more-item" data-action="up" ${realIndex === 0 ? 'disabled' : ''} type="button">Move Up ↑</button>
+                  <button class="card-more-item" data-action="down" ${realIndex === state.affirmations.length - 1 ? 'disabled' : ''} type="button">Move Down ↓</button>
+                ` : ''}
+              </div>
+            </div>
           </div>
         </div>
       `;
 
+      const moreBtn = card.querySelector('[data-action="more"]');
+      const moreMenu = card.querySelector('.card-more-menu');
+      moreBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const wasOpen = !moreMenu.hidden;
+        closeAllCardMoreMenus();
+        moreMenu.hidden = wasOpen;
+        moreBtn.setAttribute('aria-expanded', String(!wasOpen));
+      });
+
       const sendBtn = card.querySelector('[data-action="send-acolyte"]');
       if (sendBtn) {
-        sendBtn.addEventListener('click', () => openSendToAcolyteModal({
-          kind: 'verse',
-          title: '',
-          tag: aff.tag || 'Verse',
-          body: aff.text,
-          targetReps: aff.targetReps || 5
-        }));
+        sendBtn.addEventListener('click', () => {
+          closeAllCardMoreMenus();
+          openSendToAcolyteModal({
+            kind: 'verse',
+            title: '',
+            tag: aff.tag || 'Verse',
+            body: aff.text,
+            targetReps: aff.targetReps || 5
+          });
+        });
       }
 
-      card.querySelector('[data-action="card"]').addEventListener('click', () => sharePrayerOrVerseCard(aff, 'micro'));
+      card.querySelector('[data-action="card"]').addEventListener('click', () => {
+        closeAllCardMoreMenus();
+        openCardSaveModal(aff, 'micro');
+      });
       card.querySelector('[data-action="share"]').addEventListener('click', () => {
+        closeAllCardMoreMenus();
         shareAffirmationText(aff);
       });
-      card.querySelector('[data-action="edit"]').addEventListener('click', () => openAffirmationModal(aff));
+      card.querySelector('[data-action="edit"]').addEventListener('click', () => {
+        closeAllCardMoreMenus();
+        openAffirmationModal(aff);
+      });
 
       const upBtn = card.querySelector('[data-action="up"]');
-      if (upBtn) upBtn.addEventListener('click', () => moveItem(state.affirmations, realIndex, -1));
+      if (upBtn) upBtn.addEventListener('click', () => { closeAllCardMoreMenus(); moveItem(state.affirmations, realIndex, -1); });
       const downBtn = card.querySelector('[data-action="down"]');
-      if (downBtn) downBtn.addEventListener('click', () => moveItem(state.affirmations, realIndex, 1));
+      if (downBtn) downBtn.addEventListener('click', () => { closeAllCardMoreMenus(); moveItem(state.affirmations, realIndex, 1); });
 
       listEl.appendChild(card);
     });
@@ -2292,11 +2479,19 @@ import {
         checked: Boolean(prev.checked),
         prayerId: prayer?.id || prev.prayerId || null,
         prayerTitle: prayer?.title || prev.prayerTitle || '',
-        note: value,
+      const todayKey = getTodayKey();
+      const prev = state.checkins[todayKey] || {};
+      const notesMap = getCheckinNotesMap(prev);
+      notesMap[activeReflectionPeriod] = value;
+      state.checkins[todayKey] = {
+        ...prev,
+        notes: notesMap,
+        note: composeCombinedNote(notesMap),
         updatedAt: Date.now()
       };
       saveState();
       statusEl.textContent = 'Saved';
+      renderTodayReflectionEditor(state.checkins[todayKey]);
       schedulePastorSync();
     }, 350);
   }
@@ -2769,6 +2964,41 @@ import {
     ctx.textAlign = 'left';
 
     return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+  }
+
+  function closeCardSaveModal() {
+    const modal = document.getElementById('card-save-modal');
+    if (modal) modal.hidden = true;
+    if (pendingCardSave?.objectUrl) {
+      URL.revokeObjectURL(pendingCardSave.objectUrl);
+    }
+    pendingCardSave = null;
+  }
+
+  async function openCardSaveModal(item, kind) {
+    if (!item) return;
+    try {
+      const isMicro = kind === 'micro';
+      const blob = await renderPrayerOrVerseCardBlob(item, kind);
+      if (!blob) throw new Error('Could not generate card');
+      if (pendingCardSave?.objectUrl) URL.revokeObjectURL(pendingCardSave.objectUrl);
+      const objectUrl = URL.createObjectURL(blob);
+      const slug = (isMicro ? 'verse' : (item.title || 'prayer'))
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 36) || 'card';
+      const filename = `devote-${slug}.png`;
+      const title = isMicro ? 'Devote — Daily Verse' : `Devote — ${item.title || 'Prayer'}`;
+      pendingCardSave = { blob, objectUrl, filename, title };
+
+      const img = document.getElementById('card-save-preview-img');
+      if (img) img.src = objectUrl;
+      const modal = document.getElementById('card-save-modal');
+      if (modal) modal.hidden = false;
+    } catch {
+      showToast('Could not render card image.');
+    }
   }
 
   async function sharePrayerOrVerseCard(item, kind) {
@@ -5828,31 +6058,10 @@ import {
     });
   }
 
-  function switchPastorTab(tab) {
-    const isAcolyteOnly = getAppRole() === 'acolyte';
-    activePastorTab = !isAcolyteOnly && tab === 'flock' ? 'flock' : 'pastors';
-    const subtabs = document.querySelector('#pastor-modal .pastor-subtabs');
-    const tabMine = document.getElementById('pastor-tab-mine');
-    const tabFlock = document.getElementById('pastor-tab-flock');
-    const panelMine = document.getElementById('pastor-panel-mine');
-    const panelFlock = document.getElementById('pastor-panel-flock');
-
-    if (subtabs) subtabs.hidden = isAcolyteOnly;
-    if (tabFlock) tabFlock.hidden = isAcolyteOnly;
-
-    tabMine.classList.toggle('is-active', activePastorTab === 'pastors');
-    tabFlock.classList.toggle('is-active', activePastorTab === 'flock');
-    tabMine.setAttribute('aria-selected', String(activePastorTab === 'pastors'));
-    tabFlock.setAttribute('aria-selected', String(activePastorTab === 'flock'));
-    panelMine.hidden = activePastorTab !== 'pastors';
-    panelFlock.hidden = activePastorTab !== 'flock';
-
-    if (activePastorTab === 'flock') {
-      refreshFlockStatuses();
-    } else {
-      pollPastorInboxes();
-      renderPastorLinks();
-    }
+  function switchPastorTab() {
+    activePastorTab = 'pastors';
+    pollPastorInboxes();
+    renderPastorLinks();
   }
 
   function renderPastorModal() {
@@ -5861,15 +6070,11 @@ import {
     renderFlockList();
   }
 
-  function openPastorModal(preferredTab = null) {
-    const isAcolyteOnly = getAppRole() === 'acolyte';
-    const defaultTab = isAcolyteOnly
-      ? 'pastors'
-      : (preferredTab || (state.flockLinks.length > 0 && state.pastorLinks.length === 0 ? 'flock' : 'pastors'));
+  function openPastorModal() {
     document.getElementById('pastor-invite-create').hidden = true;
     document.getElementById('pastor-invite-result').hidden = true;
     document.getElementById('pastor-modal').hidden = false;
-    switchPastorTab(defaultTab);
+    switchPastorTab();
   }
 
   function closePastorModal() {
@@ -5980,21 +6185,41 @@ import {
     document.getElementById('btn-next-prayer').addEventListener('click', () => { todayOffset++; renderToday(); });
     document.getElementById('btn-checkin').addEventListener('click', toggleTodayCheckin);
     document.getElementById('btn-quiet-checkin').addEventListener('click', toggleTodayCheckin);
-    document.getElementById('btn-card-today-prayer').addEventListener('click', () => {
+    document.getElementById('btn-fav-today-prayer')?.addEventListener('click', () => {
       const { prayer } = getDisplayedTodayPrayer();
-      if (prayer) sharePrayerOrVerseCard(prayer, 'prayer');
+      if (prayer) togglePrayerFavorite(prayer.id);
+    });
+    const todayMoreBtn = document.getElementById('btn-today-prayer-more');
+    const todayMoreMenu = document.getElementById('today-prayer-more-menu');
+    todayMoreBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasOpen = !todayMoreMenu.hidden;
+      closeAllCardMoreMenus();
+      todayMoreMenu.hidden = wasOpen;
+      todayMoreBtn.setAttribute('aria-expanded', String(!wasOpen));
+    });
+    document.getElementById('btn-card-today-prayer').addEventListener('click', () => {
+      closeAllCardMoreMenus();
+      const { prayer } = getDisplayedTodayPrayer();
+      if (prayer) openCardSaveModal(prayer, 'prayer');
     });
     document.getElementById('btn-share-today-prayer').addEventListener('click', () => {
+      closeAllCardMoreMenus();
       const { prayer } = getDisplayedTodayPrayer();
       if (prayer) sharePrayerText(prayer);
     });
     document.getElementById('btn-edit-today-prayer').addEventListener('click', () => {
+      closeAllCardMoreMenus();
       const { prayer } = getDisplayedTodayPrayer();
       if (prayer) openPrayerModal(prayer);
     });
     document.getElementById('btn-empty-add').addEventListener('click', () => openPrayerModal(null));
 
     // Mantra card actions
+    document.getElementById('btn-card-today-verse')?.addEventListener('click', () => {
+      const mantra = getDisplayedTodayMantra();
+      if (mantra) openCardSaveModal(mantra, 'micro');
+    });
     document.getElementById('btn-mantra-tap').addEventListener('click', tapMantraCounter);
     document.getElementById('btn-reset-mantra').addEventListener('click', resetMantraCounter);
     document.getElementById('btn-shuffle-mantra').addEventListener('click', () => {
@@ -6002,7 +6227,16 @@ import {
       renderTodayMantra();
     });
 
-    // Reflection input & share
+    // Multi-period Reflection tabs, input & share
+    document.querySelectorAll('#reflection-period-tabs [data-refl-period]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeReflectionPeriod = btn.dataset.reflPeriod;
+        const input = document.getElementById('reflection-input');
+        const notesMap = getCheckinNotesMap(state.checkins[getTodayKey()]);
+        if (input) input.value = notesMap[activeReflectionPeriod] || '';
+        renderTodayReflectionEditor(state.checkins[getTodayKey()]);
+      });
+    });
     document.getElementById('reflection-input').addEventListener('input', (e) => handleReflectionInput(e.target.value));
     document.getElementById('btn-share-today-reflection').addEventListener('click', () => {
       shareReflectionEntry(getTodayKey());
@@ -6040,8 +6274,15 @@ import {
       getDisplayedTodayMantra,
       getMantraProgress: (affId) => Number(state.mantraProgress?.[getTodayKey()]?.[affId] || 0),
       tapMantra: tapMantraCounter,
-      getTodayReflection: () => state.checkins?.[getTodayKey()]?.note || '',
-      saveReflection: handleReflectionInput,
+      getTodayReflection: () => {
+        activeReflectionPeriod = getDefaultReflectionPeriod();
+        const notesMap = getCheckinNotesMap(state.checkins?.[getTodayKey()]);
+        return notesMap[activeReflectionPeriod] || '';
+      },
+      saveReflection: (val) => {
+        activeReflectionPeriod = getDefaultReflectionPeriod();
+        handleReflectionInput(val);
+      },
       getTodayUsageSeconds: () => getUsageSecondsForKey(getTodayKey()),
       getDailyUsageGoalSeconds,
       formatUsageDuration,
@@ -6089,10 +6330,65 @@ import {
       prayerSearchQuery = e.target.value;
       renderPrayersList();
     });
+    document.getElementById('select-prayer-tag')?.addEventListener('change', (e) => {
+      activeTagFilter = e.target.value || 'All';
+      renderPrayersList();
+    });
+    document.getElementById('select-prayer-author')?.addEventListener('change', (e) => {
+      activeAuthorFilter = e.target.value || 'All';
+      renderPrayersList();
+    });
+    document.getElementById('select-prayer-sort')?.addEventListener('change', (e) => {
+      activePrayerSort = e.target.value || 'custom';
+      renderPrayersList();
+    });
+    document.getElementById('btn-filter-fav-prayers')?.addEventListener('click', () => {
+      favoritesOnlyFilter = !favoritesOnlyFilter;
+      renderPrayersList();
+    });
     document.getElementById('affirmation-search').addEventListener('input', (e) => {
       affirmationSearchQuery = e.target.value;
       renderAffirmationsList();
     });
+
+    // Card Save to Phone modal
+    document.getElementById('btn-close-card-save')?.addEventListener('click', closeCardSaveModal);
+    document.getElementById('card-save-modal')?.addEventListener('click', (e) => {
+      if (e.target.id === 'card-save-modal') closeCardSaveModal();
+    });
+    document.getElementById('btn-download-card-png')?.addEventListener('click', () => {
+      if (!pendingCardSave?.objectUrl) return;
+      const a = document.createElement('a');
+      a.href = pendingCardSave.objectUrl;
+      a.download = pendingCardSave.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('Card PNG saved.');
+    });
+    document.getElementById('btn-native-share-card')?.addEventListener('click', async () => {
+      if (!pendingCardSave?.blob) return;
+      const file = new File([pendingCardSave.blob], pendingCardSave.filename, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ title: pendingCardSave.title, files: [file] });
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      // Fallback to direct download
+      const a = document.createElement('a');
+      a.href = pendingCardSave.objectUrl;
+      a.download = pendingCardSave.filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('Card PNG saved.');
+    });
+
+    // Close any open card "..." overflow menu on outside click
+    document.addEventListener('click', () => closeAllCardMoreMenus());
 
     // Confessions & Penance controls
     document.querySelectorAll('[data-conf-subtab]').forEach((tab) => {
@@ -6243,7 +6539,7 @@ import {
       }
     });
     document.getElementById('btn-sync-pastors').addEventListener('click', () => syncAllPastorChannels(true));
-    document.getElementById('btn-refresh-flock').addEventListener('click', () => refreshFlockStatuses());
+    document.getElementById('btn-refresh-flock')?.addEventListener('click', () => refreshFlockStatuses());
 
     // Invite Acolyte modal (Pastor -> Acolyte)
     document.getElementById('btn-invite-acolyte-page')?.addEventListener('click', openCreateAcolyteInviteModal);
@@ -6758,7 +7054,10 @@ import {
       }
 
       if (e.key === 'Escape') {
-        if (!document.getElementById('ritual-overlay').hidden) {
+        closeAllCardMoreMenus();
+        if (!document.getElementById('card-save-modal').hidden) {
+          closeCardSaveModal();
+        } else if (!document.getElementById('ritual-overlay').hidden) {
           document.getElementById('btn-ritual-exit')?.click();
         } else if (!quietOverlay.hidden) {
           quietOverlay.hidden = true;

@@ -1,7 +1,7 @@
 // Zero-Knowledge Phone <-> Laptop Device Sync (AES-GCM on Cloudflare KV)
 // PIN hash stays strictly per-device and is never uploaded or overwritten.
 
-import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=113';
+import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=114';
 
 const SYNC_CREDS_KEY = 'devote_device_sync_v1';
 
@@ -101,6 +101,16 @@ export function mergeDeviceStates(local, remote) {
       ...(Array.isArray(a.prayersReadIds) ? a.prayersReadIds : (a.checked && a.prayerId ? [a.prayerId] : [])),
       ...(Array.isArray(b.prayersReadIds) ? b.prayersReadIds : (b.checked && b.prayerId ? [b.prayerId] : []))
     ]));
+    const aNotes = a.notes && typeof a.notes === 'object' ? a.notes : null;
+    const bNotes = b.notes && typeof b.notes === 'object' ? b.notes : null;
+    let mergedNotes = null;
+    if (aNotes || bNotes) {
+      mergedNotes = {
+        morning: ((newer.notes?.morning || '').trim() ? newer.notes.morning : (older.notes?.morning || '')),
+        midday: ((newer.notes?.midday || '').trim() ? newer.notes.midday : (older.notes?.midday || '')),
+        night: ((newer.notes?.night || '').trim() ? newer.notes.night : (older.notes?.night || ''))
+      };
+    }
     merged.checkins[k] = {
       ...older,
       ...newer,
@@ -108,6 +118,7 @@ export function mergeDeviceStates(local, remote) {
       prayersRead,
       prayersReadIds,
       servicesCompleted: Math.max(Number(a.servicesCompleted || 0), Number(b.servicesCompleted || 0)),
+      ...(mergedNotes ? { notes: mergedNotes } : {}),
       note: (newer.note && newer.note.trim()) ? newer.note : (older.note || '')
     };
   });
