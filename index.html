@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=106" />
+  <link rel="stylesheet" href="./styles.css?v=107" />
 </head>
 <body>
   <div class="app-shell">
@@ -264,11 +264,14 @@
           </div>
         </div>
 
-        <!-- Sub-Tabs: Confessions | Penance -->
+        <!-- Sub-Tabs: Confessions | Penance | Flock -->
         <div class="sub-tabs" role="tablist" aria-label="Confessions and Penance sections">
           <button class="sub-tab is-active" data-conf-subtab="confessions" id="subtab-confessions" role="tab" aria-selected="true" type="button">Confessions</button>
           <button class="sub-tab" data-conf-subtab="penance" id="subtab-penance" role="tab" aria-selected="false" type="button">
             Penance <span class="nav-badge" id="subtab-penance-badge" hidden>0</span>
+          </button>
+          <button class="sub-tab" data-conf-subtab="flock" id="subtab-flock-board" role="tab" aria-selected="false" type="button" hidden>
+            Flock
           </button>
         </div>
 
@@ -292,6 +295,15 @@
           </div>
           <div class="confessions-list" id="penance-list"></div>
         </div>
+
+        <!-- Sub-view: Flock Community Board (Announcements + Shared Confessions, zero penance) -->
+        <div id="subview-flock-board" hidden>
+          <div class="flock-board-toolbar">
+            <div class="tag-filter" id="flock-board-pastor-filter" role="group" aria-label="Choose Flock" hidden></div>
+            <button class="ghost-btn btn-sm" id="btn-refresh-flock-board" type="button">Refresh</button>
+          </div>
+          <div id="flock-board-list" class="pastor-stack"></div>
+        </div>
       </section>
 
       <!-- VIEW: REFLECTIONS JOURNAL -->
@@ -314,6 +326,7 @@
             <p class="today-date" id="pastor-date"></p>
           </div>
           <div class="section-header-actions">
+            <button class="ghost-btn btn-sm" id="btn-message-flock-page" type="button">+ Message Flock</button>
             <button class="primary-btn btn-sm" id="btn-invite-acolyte-page" type="button">+ Invite Acolyte</button>
             <button class="ghost-btn btn-sm" id="btn-refresh-flock-page" type="button">Refresh</button>
           </div>
@@ -336,19 +349,34 @@
         <div class="section-header">
           <div>
             <h1 class="section-title">Flock Confessions</h1>
-            <p class="section-subtitle">Shared confessions and penance progress across your Acolytes.</p>
+            <p class="section-subtitle">Shared confessions, penance progress, and your Flock board.</p>
           </div>
-          <button class="ghost-btn btn-sm" id="btn-refresh-pastor-confs" type="button">Refresh</button>
+          <div class="section-header-actions">
+            <button class="ghost-btn btn-sm" id="btn-message-flock-confs" type="button">+ Message Flock</button>
+            <button class="ghost-btn btn-sm" id="btn-refresh-pastor-confs" type="button">Refresh</button>
+          </div>
         </div>
 
-        <div class="tag-filter" id="pastor-conf-filter" role="group" aria-label="Filter Flock confessions">
-          <button class="filter-pill is-active" data-pconf-filter="needs" type="button">Needs Penance</button>
-          <button class="filter-pill" data-pconf-filter="pending" type="button">Penance Pending</button>
-          <button class="filter-pill" data-pconf-filter="done" type="button">Completed</button>
-          <button class="filter-pill" data-pconf-filter="all" type="button">All</button>
+        <div class="sub-tabs" role="tablist" aria-label="Pastor Confessions sections">
+          <button class="sub-tab is-active" data-pconf-subtab="private" id="pconf-subtab-private" role="tab" aria-selected="true" type="button">Private &amp; Penance</button>
+          <button class="sub-tab" data-pconf-subtab="board" id="pconf-subtab-board" role="tab" aria-selected="false" type="button">Flock Board</button>
         </div>
 
-        <div id="pastor-confessions-list" class="pastor-stack"></div>
+        <div id="pconf-subview-private">
+          <div class="tag-filter" id="pastor-conf-filter" role="group" aria-label="Filter Flock confessions">
+            <button class="filter-pill is-active" data-pconf-filter="needs" type="button">Needs Penance</button>
+            <button class="filter-pill" data-pconf-filter="pending" type="button">Penance Pending</button>
+            <button class="filter-pill" data-pconf-filter="done" type="button">Completed</button>
+            <button class="filter-pill" data-pconf-filter="all" type="button">All</button>
+          </div>
+
+          <div id="pastor-confessions-list" class="pastor-stack"></div>
+        </div>
+
+        <div id="pconf-subview-board" hidden>
+          <p class="setting-desc" style="margin-bottom: 12px;">Removing a post here hides it from the group Flock board only — it stays visible to you and the Acolyte.</p>
+          <div id="pastor-flock-board-list" class="pastor-stack"></div>
+        </div>
       </section>
     </main>
 
@@ -513,8 +541,12 @@
           </div>
         </div>
         <div class="field" id="confession-pastors-field" hidden>
-          <label>Share with linked Pastor(s) <span class="field-hint">(optional — only checked Pastors will see this)</span></label>
+          <label>Share with linked Pastor(s) <span class="field-hint">(also shared anonymously with their Flock; penance stays private)</span></label>
           <div class="pastor-share-checks" id="confession-pastors-list"></div>
+          <label class="checkbox-label" style="margin-top: 8px;">
+            <input type="checkbox" id="input-confession-show-alias" />
+            <span>Show my name on the Flock board <span class="field-hint">(otherwise posted anonymously)</span></span>
+          </label>
         </div>
         <div class="modal-actions">
           <button class="danger-text-btn" id="btn-delete-confession" type="button" hidden>Delete</button>
@@ -760,7 +792,7 @@
           <div class="about-brand">
             <img src="./icon.svg?v=28" alt="" class="about-icon" aria-hidden="true" />
             <div>
-              <div class="setting-label">Devote v3.4.15</div>
+              <div class="setting-label">Devote v3.5</div>
               <div class="setting-desc">Personal prayer &amp; confession sanctuary.</div>
             </div>
           </div>
@@ -1382,13 +1414,40 @@
     </div>
   </div>
 
+  <!-- PASTOR MESSAGE / ANNOUNCEMENT TO FLOCK MODAL -->
+  <div class="modal-backdrop" id="flock-announce-modal" hidden aria-modal="true" role="dialog" aria-labelledby="flock-announce-heading">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="flock-announce-heading">Message Your Flock</h2>
+        <button class="icon-btn icon-btn-sm" id="btn-close-flock-announce" type="button" aria-label="Close">✕</button>
+      </div>
+      <form id="flock-announce-form" class="modal-form">
+        <p class="setting-desc">Post an announcement or word of guidance visible to everyone in your Flock.</p>
+        <div class="field">
+          <label for="input-flock-announce-title">Title <span class="field-hint">(optional)</span></label>
+          <input type="text" id="input-flock-announce-title" class="text-input" placeholder="e.g., Sunday Word, Reminder" maxlength="100" />
+        </div>
+        <div class="field">
+          <label for="input-flock-announce-body">Message</label>
+          <textarea id="input-flock-announce-body" class="text-input prayer-textarea" rows="5" placeholder="Write a message for your Flock..." maxlength="2500" required></textarea>
+        </div>
+        <div class="modal-actions">
+          <div class="modal-actions-right">
+            <button class="ghost-btn" id="btn-cancel-flock-announce" type="button">Cancel</button>
+            <button class="primary-btn" id="btn-submit-flock-announce" type="submit">Post to Flock</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- AUTO-BLANK PRIVACY CURTAIN (shown when app/tab loses focus) -->
   <div class="privacy-curtain" id="privacy-curtain" hidden aria-hidden="true"></div>
 
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=106"></script>
-  <script type="module" src="./app.js?v=106"></script>
+  <script src="./base-content.js?v=107"></script>
+  <script type="module" src="./app.js?v=107"></script>
 </body>
 </html>

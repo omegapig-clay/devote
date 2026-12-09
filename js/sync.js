@@ -1,7 +1,7 @@
 // Zero-Knowledge Phone <-> Laptop Device Sync (AES-GCM on Cloudflare KV)
 // PIN hash stays strictly per-device and is never uploaded or overwritten.
 
-import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=106';
+import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=107';
 
 const SYNC_CREDS_KEY = 'devote_device_sync_v1';
 
@@ -74,6 +74,11 @@ export function mergeDeviceStates(local, remote) {
   merged.confessions = mergeArrayByKey(local.confessions, remote.confessions, 'id').filter((x) => !deletedSet.has(x.id));
   merged.pastorLinks = mergeArrayByKey(local.pastorLinks, remote.pastorLinks, 'channelId').filter((x) => !deletedSet.has(x.channelId));
   merged.flockLinks = mergeArrayByKey(local.flockLinks, remote.flockLinks, 'channelId').filter((x) => !deletedSet.has(x.channelId));
+  if (!merged.myFlockRoom && remote.myFlockRoom) {
+    merged.myFlockRoom = remote.myFlockRoom;
+  } else if (merged.myFlockRoom && remote.myFlockRoom && (remote.myFlockRoom.createdAt || 0) > (merged.myFlockRoom.createdAt || 0)) {
+    merged.myFlockRoom = remote.myFlockRoom;
+  }
 
   // Merge checkins per day
   const allCheckinKeys = new Set([

@@ -11,6 +11,9 @@ const TTL_SECONDS = 60 * 60 * 24 * 10; // 10 days auto-expiry for shares
 const CHANNEL_META_TTL = 60 * 60 * 24 * 30; // 30 days rolling TTL
 const CHANNEL_DATA_TTL = 60 * 60 * 24 * 7; // 7 days auto-expiry for status & inbox
 const SYNC_TTL = 60 * 60 * 24 * 60; // 60 days rolling TTL for personal device sync
+const FLOCK_META_TTL = 60 * 60 * 24 * 30; // 30 days rolling TTL for Flock room metadata
+const FLOCK_POSTS_TTL = 60 * 60 * 24 * 14; // 14 days rolling TTL for Flock posts
+const MAX_FLOCK_POSTS = 40;
 const INVITE_TTL = 60 * 15; // 15 minutes one-time invite
 const MAX_INBOX_ITEMS = 20;
 const B64URL_RE = /^[A-Za-z0-9_-]+$/;
@@ -21,7 +24,7 @@ function corsHeaders(request) {
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Channel-Token',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Channel-Token, X-Author-Hash',
     'Vary': 'Origin'
   };
 }
@@ -583,6 +586,237 @@ async function handleRequest(request, env) {
         console.log(JSON.stringify({ event: 'sync_vault_deleted', syncId }));
         return jsonResponse(request, { ok: true }, 200, { 'Cache-Control': 'no-store' });
       }
+    }
+
+    // --- Zero-Knowledge Encrypted Flock Community Room Endpoints ---
+    if (request.method === 'POST' && url.pathname === '/flock') {
+      const flockId = generateShortId(10);
+      const pastorToken = generateToken(24);
+      const memberToken = generateToken(24);
+      const [pastorHash, memberHash] = await Promise.all([
+        sha256Hex(pastorToken),
+        sha256Hex(memberToken)
+      ]);
+      const meta = { pastorHash, memberHash, createdAt: Date.now() };
+      await env.BOIBIBLE_SHARES.put(`flock:${flockId}:meta`, JSON.stringify(meta), {
+        expirationTtl: FLOCK_META_TTL
+      });
+      console.log(JSON.stringify({ event: 'flock_room_created', flockId }));
+      return jsonResponse(
+        request,
+        { flockId, pastorToken, memberToken },
+        201,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
+    const flockPostsMatch = url.pathname.match(/^\/flock\/([a-z0-9]{6,16})\/posts$/);
+    if (flockPostsMatch) {
+      const flockId = flockPostsMatch[1];
+      const rawMeta = await env.BOIBIBLE_SHARES.get(`flock:${flockId}:meta`);
+      if (!rawMeta) {
+        return jsonResponse(request, { error: 'Flock board not found' }, 404);
+      }
+      let meta;
+      try { meta = JSON.parse(rawMeta); } catch {
+        return jsonResponse(request, { error: 'Invalid flock metadata' }, 500);
+      }
+
+      const isPastor = await verifyToken(request, meta.pastorHash);
+      const isMember = !isPastor && (await verifyToken(request, meta.memberHash));
+      if (!isPastor && !isMember) {
+        return jsonResponse(request, { error: 'Unauthorized' }, 403);
+      }
+
+      const rawPosts = await env.BOIBIBLE_SHARES.get(`flock:${flockId}:posts`);
+      let posts = [];
+      if (rawPosts) {
+        try {
+          const parsed = JSON.parse(rawPosts);
+          if (Array.isArray(parsed)) posts = parsed;
+        } catch {}
+      }
+
+      if (request.method === 'GET') {
+        const voterParam = (url.searchParams.get('v') || '').trim();
+        const voterHash = voterParam ? await sha256Hex(voterParam) : '';
+        const out = posts.map((p) => {
+          const amens = Array.isArray(p.amenHashes) ? p.amenHashes : [];
+          return {
+            id: p.id,
+            ct: p.ct,
+            iv: p.iv,
+            createdAt: p.createdAt,
+            amenCount: amens.length,
+            amened: voterHash ? amens.includes(voterHash) : false
+          };
+        });
+        return jsonResponse(request, { posts: out }, 200, { 'Cache-Control': 'no-store' });
+      }
+
+      if (request.method === 'POST') {
+        let payload;
+        try {
+          payload = await request.json();
+        } catch {
+          return jsonResponse(request, { error: 'Invalid JSON' }, 400);
+        }
+        const valid = validateCipherPayload(payload, 12000);
+        if (!valid) {
+          return jsonResponse(request, { error: 'Encrypted payload (ct, iv) required' }, 400);
+        }
+        const requestedId = typeof payload.postId === 'string'
+          ? payload.postId.replace(/[^a-z0-9_-]/gi, '').slice(0, 32)
+          : '';
+        const authorHash = typeof payload.authorHash === 'string'
+          ? payload.authorHash.replace(/[^a-f0-9]/gi, '').slice(0, 64)
+          : '';
+
+        const now = Date.now();
+        let postId = requestedId || generateShortId(10);
+        const existingIdx = requestedId ? posts.findIndex((p) => p.id === requestedId) : -1;
+        if (existingIdx !== -1) {
+          const existing = posts[existingIdx];
+          const canReplace = isPastor || (authorHash && existing.authorHash && existing.authorHash === authorHash);
+          if (!canReplace) {
+            return jsonResponse(request, { error: 'Forbidden' }, 403);
+          }
+          posts[existingIdx] = {
+            ...existing,
+            ct: valid.ct,
+            iv: valid.iv,
+            updatedAt: now
+          };
+        } else {
+          posts.push({
+            id: postId,
+            ct: valid.ct,
+            iv: valid.iv,
+            authorHash: authorHash || null,
+            amenHashes: [],
+            createdAt: now
+          });
+          if (posts.length > MAX_FLOCK_POSTS) {
+            posts = posts.slice(-MAX_FLOCK_POSTS);
+          }
+        }
+
+        await env.BOIBIBLE_SHARES.put(`flock:${flockId}:posts`, JSON.stringify(posts), {
+          expirationTtl: FLOCK_POSTS_TTL
+        });
+        return jsonResponse(request, { id: postId, createdAt: now }, 201, { 'Cache-Control': 'no-store' });
+      }
+    }
+
+    const flockAmenMatch = url.pathname.match(/^\/flock\/([a-z0-9]{6,16})\/posts\/([a-z0-9_-]{4,32})\/amen$/);
+    if (request.method === 'POST' && flockAmenMatch) {
+      const flockId = flockAmenMatch[1];
+      const postId = flockAmenMatch[2];
+      const rawMeta = await env.BOIBIBLE_SHARES.get(`flock:${flockId}:meta`);
+      if (!rawMeta) return jsonResponse(request, { error: 'Flock board not found' }, 404);
+      let meta;
+      try { meta = JSON.parse(rawMeta); } catch {
+        return jsonResponse(request, { error: 'Invalid flock metadata' }, 500);
+      }
+      const isPastor = await verifyToken(request, meta.pastorHash);
+      const isMember = !isPastor && (await verifyToken(request, meta.memberHash));
+      if (!isPastor && !isMember) return jsonResponse(request, { error: 'Unauthorized' }, 403);
+
+      let body;
+      try { body = await request.json(); } catch {
+        return jsonResponse(request, { error: 'Invalid JSON' }, 400);
+      }
+      const voterId = typeof body?.voterId === 'string' ? body.voterId.trim() : '';
+      if (!voterId || voterId.length < 6 || voterId.length > 80) {
+        return jsonResponse(request, { error: 'voterId required' }, 400);
+      }
+      const voterHash = await sha256Hex(voterId);
+
+      const rawPosts = await env.BOIBIBLE_SHARES.get(`flock:${flockId}:posts`);
+      let posts = [];
+      if (rawPosts) {
+        try {
+          const parsed = JSON.parse(rawPosts);
+          if (Array.isArray(parsed)) posts = parsed;
+        } catch {}
+      }
+      const target = posts.find((p) => p.id === postId);
+      if (!target) return jsonResponse(request, { error: 'Post not found' }, 404);
+      if (!Array.isArray(target.amenHashes)) target.amenHashes = [];
+      const idx = target.amenHashes.indexOf(voterHash);
+      let amened;
+      if (idx === -1) {
+        target.amenHashes.push(voterHash);
+        amened = true;
+      } else {
+        target.amenHashes.splice(idx, 1);
+        amened = false;
+      }
+      await env.BOIBIBLE_SHARES.put(`flock:${flockId}:posts`, JSON.stringify(posts), {
+        expirationTtl: FLOCK_POSTS_TTL
+      });
+      return jsonResponse(
+        request,
+        { ok: true, amenCount: target.amenHashes.length, amened },
+        200,
+        { 'Cache-Control': 'no-store' }
+      );
+    }
+
+    const flockPostItemMatch = url.pathname.match(/^\/flock\/([a-z0-9]{6,16})\/posts\/([a-z0-9_-]{4,32})$/);
+    if (request.method === 'DELETE' && flockPostItemMatch) {
+      const flockId = flockPostItemMatch[1];
+      const postId = flockPostItemMatch[2];
+      const rawMeta = await env.BOIBIBLE_SHARES.get(`flock:${flockId}:meta`);
+      if (!rawMeta) return jsonResponse(request, { error: 'Flock board not found' }, 404);
+      let meta;
+      try { meta = JSON.parse(rawMeta); } catch {
+        return jsonResponse(request, { error: 'Invalid flock metadata' }, 500);
+      }
+      const isPastor = await verifyToken(request, meta.pastorHash);
+      const isMember = !isPastor && (await verifyToken(request, meta.memberHash));
+      if (!isPastor && !isMember) return jsonResponse(request, { error: 'Unauthorized' }, 403);
+
+      const rawPosts = await env.BOIBIBLE_SHARES.get(`flock:${flockId}:posts`);
+      let posts = [];
+      if (rawPosts) {
+        try {
+          const parsed = JSON.parse(rawPosts);
+          if (Array.isArray(parsed)) posts = parsed;
+        } catch {}
+      }
+      const target = posts.find((p) => p.id === postId);
+      if (!target) return jsonResponse(request, { ok: true, alreadyGone: true }, 200, { 'Cache-Control': 'no-store' });
+
+      const authorHash = (request.headers.get('X-Author-Hash') || '').trim();
+      if (!isPastor && (!authorHash || target.authorHash !== authorHash)) {
+        return jsonResponse(request, { error: 'Unauthorized' }, 403);
+      }
+
+      const next = posts.filter((p) => p.id !== postId);
+      await env.BOIBIBLE_SHARES.put(`flock:${flockId}:posts`, JSON.stringify(next), {
+        expirationTtl: FLOCK_POSTS_TTL
+      });
+      return jsonResponse(request, { ok: true }, 200, { 'Cache-Control': 'no-store' });
+    }
+
+    const flockRoomMatch = url.pathname.match(/^\/flock\/([a-z0-9]{6,16})$/);
+    if (request.method === 'DELETE' && flockRoomMatch) {
+      const flockId = flockRoomMatch[1];
+      const rawMeta = await env.BOIBIBLE_SHARES.get(`flock:${flockId}:meta`);
+      if (!rawMeta) return jsonResponse(request, { ok: true, alreadyGone: true }, 200, { 'Cache-Control': 'no-store' });
+      let meta;
+      try { meta = JSON.parse(rawMeta); } catch {
+        return jsonResponse(request, { error: 'Invalid flock metadata' }, 500);
+      }
+      if (!(await verifyToken(request, meta.pastorHash))) {
+        return jsonResponse(request, { error: 'Unauthorized' }, 403);
+      }
+      await Promise.all([
+        env.BOIBIBLE_SHARES.delete(`flock:${flockId}:meta`),
+        env.BOIBIBLE_SHARES.delete(`flock:${flockId}:posts`)
+      ]);
+      return jsonResponse(request, { ok: true }, 200, { 'Cache-Control': 'no-store' });
     }
 
     return jsonResponse(request, { error: 'Not found' }, 404);
