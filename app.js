@@ -10,17 +10,17 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=118';
+} from './js/crypto.js?v=119';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=118';
-import { createRitualController } from './js/ritual.js?v=118';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=118';
-import { createAccountController } from './js/auth.js?v=118';
-import { renderQrToCanvas } from './js/qr.js?v=118';
-import { createGuideController } from './js/guide.js?v=118';
+} from './js/reminders.js?v=119';
+import { createRitualController } from './js/ritual.js?v=119';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=119';
+import { createAccountController } from './js/auth.js?v=119';
+import { renderQrToCanvas } from './js/qr.js?v=119';
+import { createGuideController } from './js/guide.js?v=119';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -30,14 +30,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=118';
+} from './js/flock-board.js?v=119';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=118';
+} from './js/voice.js?v=119';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -6278,7 +6278,7 @@ import {
     const regForm = document.getElementById('auth-register-form');
     const recForm = document.getElementById('auth-recover-form');
     const recView = document.getElementById('auth-recovery-view');
-    if (tabsWrap) tabsWrap.hidden = false;
+    if (tabsWrap) tabsWrap.hidden = tab === 'recover';
     if (recView) recView.hidden = true;
     document.querySelectorAll('[data-auth-tab]').forEach((b) => {
       const active = b.dataset.authTab === tab;
@@ -7369,6 +7369,13 @@ import {
     document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
       btn.addEventListener('click', () => switchAuthTab(btn.dataset.authTab));
     });
+    document.getElementById('btn-open-recover')?.addEventListener('click', () => {
+      const loginUser = document.getElementById('input-login-username')?.value.trim() || '';
+      const recUser = document.getElementById('input-rec-username');
+      if (loginUser && recUser && !recUser.value) recUser.value = loginUser;
+      switchAuthTab('recover');
+    });
+    document.getElementById('btn-back-to-login')?.addEventListener('click', () => switchAuthTab('login'));
 
     // Live username availability check on Create Account
     let regCheckTimer = null;

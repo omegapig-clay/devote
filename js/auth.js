@@ -6,8 +6,8 @@ import {
   generateChannelKeyB64,
   encryptWithKey,
   decryptFromShare
-} from './crypto.js?v=118';
-import { mergeDeviceStates } from './sync.js?v=118';
+} from './crypto.js?v=119';
+import { mergeDeviceStates } from './sync.js?v=119';
 
 const ACCOUNT_CREDS_KEY = 'devote_account_v1';
 const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

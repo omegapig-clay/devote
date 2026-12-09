@@ -3665,9 +3665,15 @@ code {
 #auth-tabs .sub-tab {
   flex: 1 1 0;
   white-space: nowrap;
-  padding: 7px 8px;
-  font-size: 0.82rem;
+  padding: 7px 10px;
+  font-size: 0.85rem;
   text-align: center;
+}
+
+.auth-recover-footer {
+  text-align: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
 }
 
 .auth-recovery-view:not([hidden]) {
