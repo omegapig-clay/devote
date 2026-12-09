@@ -10,17 +10,17 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=123';
+} from './js/crypto.js?v=124';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=123';
-import { createRitualController } from './js/ritual.js?v=123';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=123';
-import { createAccountController } from './js/auth.js?v=123';
-import { renderQrToCanvas } from './js/qr.js?v=123';
-import { createGuideController } from './js/guide.js?v=123';
+} from './js/reminders.js?v=124';
+import { createRitualController } from './js/ritual.js?v=124';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=124';
+import { createAccountController } from './js/auth.js?v=124';
+import { renderQrToCanvas } from './js/qr.js?v=124';
+import { createGuideController } from './js/guide.js?v=124';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -30,14 +30,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=123';
+} from './js/flock-board.js?v=124';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=123';
+} from './js/voice.js?v=124';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -4484,6 +4484,7 @@ import {
       v: 2,
       dateKey: todayKey,
       acolyteAlias: link.myAlias || 'Acolyte',
+      verifiedAccount: Boolean(accountCtrl?.isSignedIn()),
       prayedToday: Boolean(checkin.checked),
       prayersRead,
       servicesToday: Number(checkin.servicesCompleted) || 0,
@@ -5146,10 +5147,17 @@ import {
           return;
         }
         const status = await decryptFromShare(json.ct, json.iv, f.key);
-        if (status?.alias && typeof status.alias === 'string' && status.alias.trim() && f.acolyteAlias === 'Pending Acolyte') {
-          f.acolyteAlias = status.alias.trim().slice(0, 40);
-          saveState();
+        const syncedAlias = String(status?.acolyteAlias || status?.alias || '').trim().slice(0, 40);
+        let changed = false;
+        if (status?.verifiedAccount && !f.verifiedAccount) {
+          f.verifiedAccount = true;
+          changed = true;
         }
+        if (syncedAlias && (status?.verifiedAccount || f.acolyteAlias === 'Pending Acolyte') && f.acolyteAlias !== syncedAlias) {
+          f.acolyteAlias = syncedAlias;
+          changed = true;
+        }
+        if (changed) saveState();
         flockStatusCache.set(f.channelId, {
           status,
           updatedAt: json.updatedAt || status?.syncedAt || Date.now()
@@ -5456,7 +5464,7 @@ import {
         <div class="pastor-link-actions">
           <span class="pastor-link-meta">Alias: ${escapeHtml(link.myAlias)} · ${sharedCount} shared confession${sharedCount === 1 ? '' : 's'}</span>
           <div class="inline-controls">
-            <button class="ghost-btn btn-sm" data-action="rename-pastor" type="button">Rename</button>
+            ${link.verifiedAccount ? '' : '<button class="ghost-btn btn-sm" data-action="rename-pastor" type="button">Rename</button>'}
             <button class="danger-text-btn" data-action="disconnect" type="button">Disconnect &amp; Wipe</button>
           </div>
         </div>
@@ -5469,7 +5477,7 @@ import {
           showToast(link.shareReflections ? `Reflections shared with ${link.pastorAlias}.` : `Reflections hidden from ${link.pastorAlias}.`);
         });
       });
-      card.querySelector('[data-action="rename-pastor"]').addEventListener('click', () => renamePastorLink(link.channelId));
+      card.querySelector('[data-action="rename-pastor"]')?.addEventListener('click', () => renamePastorLink(link.channelId));
       card.querySelector('[data-action="disconnect"]').addEventListener('click', () => disconnectPastorLink(link.channelId));
       list.appendChild(card);
     });
@@ -6121,7 +6129,7 @@ import {
               <button class="ghost-btn btn-sm" data-assign="penance" type="button">+ Penance</button>
             </div>
             <div class="inline-controls">
-              <button class="ghost-btn btn-sm" data-action="rename-flock" type="button">Rename</button>
+              ${(f.verifiedAccount || entry?.status?.verifiedAccount) ? '' : '<button class="ghost-btn btn-sm" data-action="rename-flock" type="button">Rename</button>'}
               <button class="danger-text-btn" data-action="remove-flock" type="button">Remove</button>
             </div>
           </div>
@@ -6160,7 +6168,7 @@ import {
         btn.addEventListener('click', () => respondToRoleRequest(f.channelId, btn.dataset.roleApprove === 'true', btn.dataset.roleTarget || 'both'));
       });
       card.querySelector('[data-action="view-history"]')?.addEventListener('click', () => openFlockHistoryModal(f.channelId));
-      card.querySelector('[data-action="rename-flock"]').addEventListener('click', () => renameFlockMember(f.channelId));
+      card.querySelector('[data-action="rename-flock"]')?.addEventListener('click', () => renameFlockMember(f.channelId));
       card.querySelector('[data-action="remove-flock"]').addEventListener('click', () => removeFlockMember(f.channelId));
 
       list.appendChild(card);
@@ -6523,6 +6531,7 @@ import {
           pastorToken: res.recipientToken,
           acolyteAlias: otherName,
           myPastorName: sess.username,
+          verifiedAccount: true,
           linkedAt: Date.now()
         });
       }
@@ -6548,6 +6557,7 @@ import {
           ownerToken: res.recipientToken,
           myAlias: sess.username,
           pastorAlias: otherName,
+          verifiedAccount: true,
           shareReflections: false,
           linkedAt: Date.now(),
           lastSyncedAt: null
@@ -7611,6 +7621,7 @@ import {
             ownerToken: res.myToken,
             myAlias: sess.username,
             pastorAlias: res.toDisplay || target,
+            verifiedAccount: true,
             shareReflections: false,
             linkedAt: Date.now(),
             lastSyncedAt: null
@@ -7656,6 +7667,7 @@ import {
             pastorToken: res.myToken,
             acolyteAlias: res.toDisplay || target,
             myPastorName: sess.username,
+            verifiedAccount: true,
             linkedAt: Date.now()
           });
         }
