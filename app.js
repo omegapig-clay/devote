@@ -10,16 +10,16 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=111';
+} from './js/crypto.js?v=112';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=111';
-import { createRitualController } from './js/ritual.js?v=111';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=111';
-import { renderQrToCanvas } from './js/qr.js?v=111';
-import { createGuideController } from './js/guide.js?v=111';
+} from './js/reminders.js?v=112';
+import { createRitualController } from './js/ritual.js?v=112';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=112';
+import { renderQrToCanvas } from './js/qr.js?v=112';
+import { createGuideController } from './js/guide.js?v=112';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -29,14 +29,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=111';
+} from './js/flock-board.js?v=112';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=111';
+} from './js/voice.js?v=112';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -3698,6 +3698,9 @@ import {
           usageSeconds: incoming.usageSeconds && typeof incoming.usageSeconds === 'object' ? incoming.usageSeconds : {},
           pastorLinks: Array.isArray(incoming.pastorLinks) ? incoming.pastorLinks : [],
           flockLinks: Array.isArray(incoming.flockLinks) ? incoming.flockLinks : [],
+          dismissedBaseIds: Array.isArray(incoming.dismissedBaseIds) ? incoming.dismissedBaseIds : [],
+          deletedIds: Array.isArray(incoming.deletedIds) ? incoming.deletedIds : [],
+          myFlockRoom: incoming.myFlockRoom && incoming.myFlockRoom.flockId ? incoming.myFlockRoom : null,
           settings: {
             ...DEFAULT_STATE.settings,
             ...(incoming.settings || {})
@@ -4659,6 +4662,7 @@ import {
       };
       state.flockLinks.push(record);
       saveState();
+      syncPastorFlockRoomToAllAcolytes(SHARE_API_URL, state, saveState).catch(() => {});
       deviceSync?.push(false);
 
       const code = shortCode || inviteCode;
@@ -6615,6 +6619,8 @@ import {
       localStorage.removeItem(STORAGE_KEY);
       localStorage.removeItem(LEGACY_STORAGE_KEY);
       localStorage.removeItem('devote_device_sync_v1');
+      localStorage.removeItem('devote_ignored_sync_ids');
+      localStorage.removeItem('devote_flock_voter_v1');
       window.location.replace(getCleanAppUrl());
     }
 

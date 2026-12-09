@@ -13,9 +13,9 @@ const TOURS = {
       body: 'Add your own prayers and verses in the Library, or pause any item to keep it out of daily rotation. Tap the Calendar icon in the top bar anytime to see your active devotion time, daily goal, streaks, and past reflections.'
     },
     {
-      eyebrow: 'Step 3 of 4 · Confessions & Penance',
-      title: 'Confessions & Penance',
-      body: 'Write down what is on your mind and track it from Carried to Confessed to Resolved. Everything stays private unless you choose to share a specific confession with a linked Pastor. Any assigned penances live in their own Penance tab.'
+      eyebrow: 'Step 3 of 4 · Confessions & Flock Board',
+      title: 'Confessions, Flock Board & Penance',
+      body: 'Log what is on your mind from Carried to Confessed to Resolved. Confessions shared with a Pastor also appear anonymously on their Flock Board (opt in to show your name) where members can tap Amen. Any assigned penance stays strictly private between you and your Pastor.'
     },
     {
       eyebrow: 'Step 4 of 4 · Privacy & Sync',
@@ -40,9 +40,9 @@ const TOURS = {
       body: 'Send any saved prayer or verse straight from your Library using Send to Acolyte. You can also expand any Flock card, tap + Prayer or + Verse, and either pick from your Library or write a custom assignment.'
     },
     {
-      eyebrow: 'Step 4 of 4 · Oversight',
-      title: 'Flock Confessions & Penance',
-      body: 'Open the Confessions tab to review shared confessions across your entire Flock in one place. Filter by Needs Penance, Penance Pending, or Completed, and assign penance directly from any entry.'
+      eyebrow: 'Step 4 of 4 · Community & Oversight',
+      title: 'Flock Confessions & Pastor Messages',
+      body: 'Open Confessions to review private confessions and assign penance, or switch to Flock Board to read shared Flock confessions, post announcements via + Message Flock, and moderate posts without removing them from private records.'
     }
   ],
   both: [
@@ -87,20 +87,20 @@ const FULL_GUIDE_SECTIONS = [
     ]
   },
   {
-    title: 'Confessions & Penance',
+    title: 'Confessions, Flock Board & Penance',
     items: [
       '<strong>Status Lifecycle:</strong> Log what is weighing on you as <em>Carried</em>, move it to <em>Confessed</em> when shared, and mark it <em>Resolved</em> once complete.',
-      '<strong>Selective Sharing:</strong> Confessions stay private on your device unless you explicitly choose which linked Pastor(s) may view a specific entry.',
-      '<strong>Penance Tab:</strong> Assigned penances live in their own <em>Penance</em> sub-tab with Pending / Completed filters and optional Share Proof cards.'
+      '<strong>Flock Board (Anonymous by Default):</strong> Confessions shared with a linked Pastor also appear on that Pastor\'s encrypted Flock Board as <em>Anonymous Acolyte</em> unless you opt in to show your name. Members can tap <em>Amen</em> to encourage one another.',
+      '<strong>Private Penance:</strong> Assigned penances live in their own <em>Penance</em> sub-tab and are visible only to you and the Pastor who assigned them—never on the group Flock Board.'
     ]
   },
   {
-    title: 'Pastors & Flock',
+    title: 'Pastors, Disciples & Flock',
     items: [
-      '<strong>Two Ways to Connect:</strong> An Acolyte can generate a one-time 15-minute invite link from the <em>Pastors</em> shield menu, or a Pastor can tap <em>+ Invite Acolyte</em> on the <em>Flock</em> tab.',
-      '<strong>What Pastors See:</strong> Linked Pastors can view your daily devotion time, streaks, 7-day check-in strip, prayers read, optional reflections (toggleable per Pastor), and only the confessions you choose to share.',
-      '<strong>Encrypted Flock Board:</strong> Pastors can post encrypted Flock-wide announcements, and Acolytes can share confessions anonymously (or with their alias) to the group board with Amen reactions. Penances stay strictly private and never appear on the Flock Board.',
-      '<strong>Full Control:</strong> Either side can disconnect at any time—removing a Pastor immediately cuts off access.'
+      '<strong>Role Progression (Acolyte → Disciple → Pastor):</strong> Linked Acolytes can request the <em>Disciple</em> role from Settings, and linked Disciples can request the <em>Pastor</em> role—choosing which Pastor to ask if linked to more than one.',
+      '<strong>Two Ways to Connect:</strong> An Acolyte can generate a short one-time 15-minute invite link from the <em>Pastor Link</em> shield menu, or a Pastor can tap <em>+ Invite Acolyte</em> on the <em>Flock</em> tab.',
+      '<strong>Pastor Messages &amp; Moderation:</strong> Pastors can post announcements to their Flock via <em>+ Message Flock</em> and remove any post from the group Flock Board while keeping private confessions intact.',
+      '<strong>Multi-Pastor Privacy:</strong> When linked to multiple Pastors, each Pastor only sees the prayers they assigned (plus general Base/personal prayers)—never another Pastor\'s private assignments.'
     ]
   },
   {
