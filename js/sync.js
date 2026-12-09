@@ -1,7 +1,7 @@
 // Zero-Knowledge Phone <-> Laptop Device Sync (AES-GCM on Cloudflare KV)
 // PIN hash stays strictly per-device and is never uploaded or overwritten.
 
-import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=120';
+import { generateChannelKeyB64, encryptWithKey, decryptFromShare } from './crypto.js?v=121';
 
 const SYNC_CREDS_KEY = 'devote_device_sync_v1';
 
@@ -163,6 +163,14 @@ export function mergeDeviceStates(local, remote) {
     ...winningSettings,
     pinHash: localPinHash
   };
+  // Never downgrade a user's workspace role away from Flock access if they have active Flock members
+  if (merged.flockLinks.length > 0 && merged.settings.role === 'acolyte') {
+    merged.settings.role = 'both';
+  }
+  // Never hide Pastors shield if user has active linked Pastors and active Flock members
+  if (merged.pastorLinks.length > 0 && merged.flockLinks.length > 0 && merged.settings.role === 'pastor') {
+    merged.settings.role = 'both';
+  }
 
   return merged;
 }

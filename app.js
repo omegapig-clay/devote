@@ -10,17 +10,17 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=120';
+} from './js/crypto.js?v=121';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=120';
-import { createRitualController } from './js/ritual.js?v=120';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=120';
-import { createAccountController } from './js/auth.js?v=120';
-import { renderQrToCanvas } from './js/qr.js?v=120';
-import { createGuideController } from './js/guide.js?v=120';
+} from './js/reminders.js?v=121';
+import { createRitualController } from './js/ritual.js?v=121';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=121';
+import { createAccountController } from './js/auth.js?v=121';
+import { renderQrToCanvas } from './js/qr.js?v=121';
+import { createGuideController } from './js/guide.js?v=121';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -30,14 +30,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=120';
+} from './js/flock-board.js?v=121';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=120';
+} from './js/voice.js?v=121';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -6236,17 +6236,13 @@ import {
         });
       }
       if (getAppRole() === 'acolyte' && (state.pastorLinks || []).length === 0) {
-        state.settings.appRole = 'both';
+        state.settings.role = 'both';
         state.settings.roleChosen = true;
+        state.settings.settingsUpdatedAt = Date.now();
       }
       saveState();
       pushCloudSyncNow();
-      syncPastorFlockRoomToAllAcolytes({
-        apiUrl: SHARE_API_URL,
-        state,
-        saveState,
-        encryptWithKey
-      }).catch(() => {});
+      syncPastorFlockRoomToAllAcolytes(SHARE_API_URL, state, saveState).catch(() => {});
       applyRoleLayout();
       refreshFlockStatuses();
       showToast(`@${otherName} added to your Flock.`);
@@ -7343,12 +7339,7 @@ import {
         }
         saveState();
         pushCloudSyncNow();
-        syncPastorFlockRoomToAllAcolytes({
-          apiUrl: SHARE_API_URL,
-          state,
-          saveState,
-          encryptWithKey
-        }).catch(() => {});
+        syncPastorFlockRoomToAllAcolytes(SHARE_API_URL, state, saveState).catch(() => {});
         renderFlockList();
         renderFlockPage();
         if (input) input.value = '';
