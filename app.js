@@ -10,17 +10,17 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=121';
+} from './js/crypto.js?v=122';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=121';
-import { createRitualController } from './js/ritual.js?v=121';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=121';
-import { createAccountController } from './js/auth.js?v=121';
-import { renderQrToCanvas } from './js/qr.js?v=121';
-import { createGuideController } from './js/guide.js?v=121';
+} from './js/reminders.js?v=122';
+import { createRitualController } from './js/ritual.js?v=122';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=122';
+import { createAccountController } from './js/auth.js?v=122';
+import { renderQrToCanvas } from './js/qr.js?v=122';
+import { createGuideController } from './js/guide.js?v=122';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -30,14 +30,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=121';
+} from './js/flock-board.js?v=122';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=121';
+} from './js/voice.js?v=122';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -4427,8 +4427,61 @@ import {
         createdAt: c.createdAt || Date.now()
       }));
 
+    // Full read-only devotion history (up to 180 active days, newest first)
+    const historyKeySet = new Set([
+      ...Object.keys(state.checkins || {}),
+      ...Object.keys(state.usageSeconds || {}),
+      ...Object.keys(state.mantraProgress || {})
+    ]);
+    const sortedHistoryKeys = Array.from(historyKeySet)
+      .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= todayKey)
+      .sort()
+      .reverse()
+      .slice(0, 180);
+
+    const historyDays = sortedHistoryKeys.map((k) => {
+      const sec = getUsageSecondsForKey(k);
+      const dayBreakdown = getDayDevotionBreakdown(k);
+      const dayVerse = getDayVerseStats(k);
+      const filteredPrayers = filterPrayersReadForPastor(dayBreakdown.entry, dayBreakdown.prayersRead, link);
+      const rawNote = String(dayBreakdown.entry.note || '');
+      return {
+        key: k,
+        usageSec: sec,
+        prayed: Boolean(dayBreakdown.entry.checked || filteredPrayers.length > 0),
+        prayersRead: filteredPrayers,
+        servicesCompleted: Number(dayBreakdown.entry.servicesCompleted) || 0,
+        verseReps: dayVerse.totalReps,
+        versesCompleted: dayVerse.versesCompleted,
+        reflection: link.shareReflections !== false ? rawNote.slice(0, 400) : null
+      };
+    }).filter((d) =>
+      d.usageSec > 0 ||
+      d.prayed ||
+      d.servicesCompleted > 0 ||
+      d.verseReps > 0 ||
+      (d.reflection && d.reflection.trim().length > 0)
+    );
+
+    // Full read-only past confessions archive (up to 40 newest; never exposes another Pastor's penance)
+    const confessionHistory = (state.confessions || [])
+      .slice()
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      .slice(0, 40)
+      .map((c) => {
+        const sharedWithMe = Array.isArray(c.sharedPastorIds) && c.sharedPastorIds.includes(link.channelId);
+        return {
+          category: c.category || 'Confession',
+          status: c.status || 'carried',
+          body: String(c.body || '').slice(0, 1500),
+          penance: sharedWithMe ? String(c.penance || '').slice(0, 200) : '',
+          penanceDone: sharedWithMe ? Boolean(c.penanceDone) : false,
+          createdAt: c.createdAt || Date.now()
+        };
+      });
+
     return {
-      v: 1,
+      v: 2,
       dateKey: todayKey,
       acolyteAlias: link.myAlias || 'Acolyte',
       prayedToday: Boolean(checkin.checked),
@@ -4442,6 +4495,8 @@ import {
       daysMetMonth,
       daysInMonth,
       weekUsage,
+      historyDays,
+      confessionHistory,
       reflection: link.shareReflections !== false ? String(checkin.note || '').slice(0, 800) : null,
       confessions: sharedConfessions,
       roleRequest: (
@@ -5053,6 +5108,7 @@ import {
     flockStatusCache.clear();
     flockBoardCache.clear();
     selectedFlockDayMap.clear();
+    closeFlockHistoryModal();
   }
 
   async function refreshFlockStatuses() {
@@ -6060,6 +6116,7 @@ import {
               <button class="ghost-btn btn-sm" data-assign="prayer" type="button">+ Prayer</button>
               <button class="ghost-btn btn-sm" data-assign="verse" type="button">+ Verse</button>
               <button class="ghost-btn btn-sm" data-assign="penance" type="button">+ Penance</button>
+              ${entry?.status ? '<button class="ghost-btn btn-sm" data-action="view-history" type="button">Full History</button>' : ''}
             </div>
             <div class="inline-controls">
               <button class="ghost-btn btn-sm" data-action="rename-flock" type="button">Rename</button>
@@ -6100,6 +6157,7 @@ import {
       card.querySelectorAll('[data-role-approve]').forEach((btn) => {
         btn.addEventListener('click', () => respondToRoleRequest(f.channelId, btn.dataset.roleApprove === 'true', btn.dataset.roleTarget || 'both'));
       });
+      card.querySelector('[data-action="view-history"]')?.addEventListener('click', () => openFlockHistoryModal(f.channelId));
       card.querySelector('[data-action="rename-flock"]').addEventListener('click', () => renameFlockMember(f.channelId));
       card.querySelector('[data-action="remove-flock"]').addEventListener('click', () => removeFlockMember(f.channelId));
 
@@ -6132,6 +6190,109 @@ import {
   function closePastorModal() {
     document.getElementById('pastor-modal').hidden = true;
     clearFlockRamCache();
+  }
+
+  // --- Read-Only Acolyte Full History Viewer (RAM-only, no copy/save/export) ---
+  function switchFlockHistoryTab(tab) {
+    const daysEl = document.getElementById('flock-history-days-list');
+    const confsEl = document.getElementById('flock-history-confessions-list');
+    document.querySelectorAll('[data-history-tab]').forEach((b) => {
+      const active = b.dataset.historyTab === tab;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
+    if (daysEl) daysEl.hidden = tab !== 'days';
+    if (confsEl) confsEl.hidden = tab !== 'confessions';
+  }
+
+  function closeFlockHistoryModal() {
+    const modal = document.getElementById('flock-history-modal');
+    if (modal) modal.hidden = true;
+    const daysEl = document.getElementById('flock-history-days-list');
+    const confsEl = document.getElementById('flock-history-confessions-list');
+    if (daysEl) daysEl.innerHTML = '';
+    if (confsEl) confsEl.innerHTML = '';
+  }
+
+  function openFlockHistoryModal(channelId) {
+    const f = (state.flockLinks || []).find((x) => x.channelId === channelId);
+    const entry = flockStatusCache.get(channelId);
+    const modal = document.getElementById('flock-history-modal');
+    if (!f || !entry?.status || !modal) {
+      showToast('Refresh Flock first to view history.');
+      return;
+    }
+    const s = entry.status;
+    const heading = document.getElementById('flock-history-heading');
+    if (heading) heading.textContent = `${f.acolyteAlias} — History`;
+
+    const daysEl = document.getElementById('flock-history-days-list');
+    const confsEl = document.getElementById('flock-history-confessions-list');
+    const historyDays = Array.isArray(s.historyDays)
+      ? s.historyDays
+      : (Array.isArray(s.weekUsage) ? s.weekUsage.filter((d) => !d.isFuture && (d.usageSec > 0 || d.prayed || d.verseReps > 0)).reverse() : []);
+
+    if (daysEl) {
+      if (historyDays.length === 0) {
+        daysEl.innerHTML = `<p class="setting-desc">No devotion history recorded yet.</p>`;
+      } else {
+        daysEl.innerHTML = historyDays.map((d) => {
+          const goalMet = (d.usageSec || 0) >= (s.usageGoalSec || 300);
+          const metaParts = [
+            d.usageSec > 0 ? `${formatUsageDuration(d.usageSec)}${goalMet ? ' (goal met)' : ''}` : '0m',
+            d.verseReps > 0 ? `${d.verseReps} verse rep${d.verseReps === 1 ? '' : 's'}` : null,
+            d.servicesCompleted > 0 ? `${d.servicesCompleted} service${d.servicesCompleted === 1 ? '' : 's'}` : null
+          ].filter(Boolean).join(' · ');
+
+          const prayersHtml = Array.isArray(d.prayersRead) && d.prayersRead.length > 0
+            ? `<ul class="flock-prayers-list">${d.prayersRead.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>`
+            : `<span class="pastor-link-meta">No prayers recorded</span>`;
+
+          const reflHtml = d.reflection === null
+            ? `<span class="pastor-link-meta">Reflections private (not shared)</span>`
+            : (d.reflection && d.reflection.trim()
+              ? `<blockquote class="flock-reflection-quote">${escapeHtml(d.reflection)}</blockquote>`
+              : '');
+
+          return `
+            <div class="flock-history-day-card">
+              <div class="flock-history-day-head">
+                <strong>${escapeHtml(formatKeyDate(d.key))}</strong>
+                <span class="pastor-link-meta">${escapeHtml(metaParts)}</span>
+              </div>
+              ${prayersHtml}
+              ${reflHtml}
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    const confs = Array.isArray(s.confessionHistory)
+      ? s.confessionHistory
+      : (Array.isArray(s.confessions) ? s.confessions : []);
+    if (confsEl) {
+      if (confs.length === 0) {
+        confsEl.innerHTML = `<p class="setting-desc">No confessions in history yet.</p>`;
+      } else {
+        confsEl.innerHTML = confs.map((c) => {
+          const dateStr = c.createdAt ? new Date(c.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+          return `
+            <div class="flock-confession-item">
+              <div class="prayer-item-title-row">
+                <span class="prayer-badge is-tag">${escapeHtml(c.category || 'Confession')}</span>
+                <span class="pastor-link-meta">${escapeHtml(c.status || 'carried')}${dateStr ? ` · ${escapeHtml(dateStr)}` : ''}</span>
+              </div>
+              <div class="flock-confession-text">${escapeHtml(c.body || '')}</div>
+              ${c.penance ? `<div class="flock-confession-foot"><span>Penance: ${escapeHtml(c.penance)} (${c.penanceDone ? 'Done ✓' : 'Pending'})</span></div>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    switchFlockHistoryTab('days');
+    modal.hidden = false;
   }
 
   // --- Account Auth & Direct @username Connection Requests (v4.0) ---
@@ -7261,6 +7422,21 @@ import {
       }
     });
 
+    // Read-only Acolyte Full History Modal controls & copy/save prevention
+    const historyModalEl = document.getElementById('flock-history-modal');
+    document.getElementById('btn-close-flock-history')?.addEventListener('click', closeFlockHistoryModal);
+    historyModalEl?.addEventListener('click', (e) => {
+      if (e.target.id === 'flock-history-modal') closeFlockHistoryModal();
+    });
+    document.querySelectorAll('[data-history-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => switchFlockHistoryTab(btn.dataset.historyTab));
+    });
+    ['copy', 'cut', 'contextmenu', 'dragstart'].forEach((evtName) => {
+      historyModalEl?.addEventListener(evtName, (e) => {
+        e.preventDefault();
+      });
+    });
+
     // Direct @username Connection Requests (v4.0)
     document.getElementById('btn-send-pastor-req')?.addEventListener('click', async () => {
       const input = document.getElementById('input-add-pastor-username');
@@ -7721,7 +7897,9 @@ import {
 
       if (e.key === 'Escape') {
         closeAllCardMoreMenus();
-        if (!document.getElementById('account-security-modal').hidden) {
+        if (!document.getElementById('flock-history-modal').hidden) {
+          closeFlockHistoryModal();
+        } else if (!document.getElementById('account-security-modal').hidden) {
           closeAccountSecurityModal();
         } else if (!document.getElementById('auth-modal').hidden) {
           closeAuthModal();

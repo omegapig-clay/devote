@@ -361,7 +361,7 @@ async function handleRequest(request, env) {
         } catch {
           return jsonResponse(request, { error: 'Invalid JSON' }, 400);
         }
-        const valid = validateCipherPayload(payload, 48000);
+        const valid = validateCipherPayload(payload, 120000);
         if (!valid) {
           return jsonResponse(request, { error: 'Encrypted payload (ct, iv) required' }, 400);
         }

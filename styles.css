@@ -3681,6 +3681,44 @@ code {
   padding-top: 6px;
 }
 
+/* Read-only Acolyte Full History Viewer (RAM-only, non-selectable, non-printable) */
+.flock-history-readonly {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.flock-history-scroll {
+  max-height: 62vh;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.flock-history-day-card {
+  background: var(--surface-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.flock-history-day-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+@media print {
+  #flock-history-modal,
+  .flock-history-readonly {
+    display: none !important;
+  }
+}
+
 .auth-recovery-view:not([hidden]) {
   display: flex;
   flex-direction: column;
