@@ -10,17 +10,17 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=115';
+} from './js/crypto.js?v=116';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=115';
-import { createRitualController } from './js/ritual.js?v=115';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=115';
-import { createAccountController } from './js/auth.js?v=115';
-import { renderQrToCanvas } from './js/qr.js?v=115';
-import { createGuideController } from './js/guide.js?v=115';
+} from './js/reminders.js?v=116';
+import { createRitualController } from './js/ritual.js?v=116';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=116';
+import { createAccountController } from './js/auth.js?v=116';
+import { renderQrToCanvas } from './js/qr.js?v=116';
+import { createGuideController } from './js/guide.js?v=116';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -30,14 +30,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=115';
+} from './js/flock-board.js?v=116';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=115';
+} from './js/voice.js?v=116';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -7340,6 +7340,7 @@ import {
     });
 
     // Account (Optional Zero-Knowledge Username & Password)
+    document.getElementById('btn-onboarding-signin')?.addEventListener('click', () => openAuthModal('login'));
     document.getElementById('btn-open-register')?.addEventListener('click', () => openAuthModal('register'));
     document.getElementById('btn-open-login')?.addEventListener('click', () => openAuthModal('login'));
     document.getElementById('btn-account-sync-now')?.addEventListener('click', () => {
@@ -7422,8 +7423,10 @@ import {
           return;
         }
         document.getElementById('input-login-password').value = '';
+        document.getElementById('role-onboarding-modal').hidden = true;
         closeAuthModal();
         syncSettingsUI();
+        syncAllPastorChannels(false);
         pollIncomingLinkRequests();
         showToast(`Signed in as @${res.username}.`);
       } finally {
@@ -7445,6 +7448,10 @@ import {
       btn.disabled = true;
       btn.textContent = 'Creating...';
       try {
+        // If user had legacy QR Device Sync active, pull its latest changes first so nothing is missed when migrating into the new Account vault
+        if (deviceSync?.isEnabled()) {
+          await deviceSync.pullAndMerge(false).catch(() => {});
+        }
         const res = await accountCtrl.register({ username, password, secQuestion, secAnswer });
         if (!res.ok) {
           if (errEl) { errEl.textContent = res.error || 'Could not create account.'; errEl.hidden = false; }
@@ -7452,9 +7459,11 @@ import {
         }
         document.getElementById('input-reg-password').value = '';
         document.getElementById('input-reg-sec-a').value = '';
+        document.getElementById('role-onboarding-modal').hidden = true;
         syncSettingsUI();
+        syncAllPastorChannels(false);
         showRecoveryBackupView(res.recoveryCode, res.username);
-        showToast(`Account @${res.username} created.`);
+        showToast(`Account @${res.username} created — your existing sanctuary is synced.`);
       } finally {
         btn.disabled = false;
         btn.textContent = 'Create Account';
@@ -7527,7 +7536,9 @@ import {
         }
         document.getElementById('input-rec-secret').value = '';
         document.getElementById('input-rec-new-pw').value = '';
+        document.getElementById('role-onboarding-modal').hidden = true;
         syncSettingsUI();
+        syncAllPastorChannels(false);
         pollIncomingLinkRequests();
         showRecoveryBackupView(res.recoveryCode, res.username);
         showToast(`Password reset for @${res.username}. Save your new Recovery Code.`);

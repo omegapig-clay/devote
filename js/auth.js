@@ -6,8 +6,8 @@ import {
   generateChannelKeyB64,
   encryptWithKey,
   decryptFromShare
-} from './crypto.js?v=115';
-import { mergeDeviceStates } from './sync.js?v=115';
+} from './crypto.js?v=116';
+import { mergeDeviceStates } from './sync.js?v=116';
 
 const ACCOUNT_CREDS_KEY = 'devote_account_v1';
 const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -84,6 +84,23 @@ function stripPinForCompare(st) {
   const c = structuredClone(st || {});
   if (c.settings) delete c.settings.pinHash;
   return JSON.stringify(c);
+}
+
+function applyVerifiedUsernameToState(st, username) {
+  if (!st || !username) return st;
+  if (!st.settings) st.settings = {};
+  st.settings.userName = username;
+  if (Array.isArray(st.pastorLinks)) {
+    st.pastorLinks.forEach((p) => {
+      if (p) p.myAlias = username;
+    });
+  }
+  if (Array.isArray(st.flockLinks)) {
+    st.flockLinks.forEach((f) => {
+      if (f) f.myPastorName = username;
+    });
+  }
+  return st;
 }
 
 export function createAccountController({ apiUrl, getState, applyMergedState, showToast, onAuthChange }) {
@@ -166,8 +183,7 @@ export function createAccountController({ apiUrl, getState, applyMergedState, sh
       if (!json.empty && json.ct && json.iv) {
         const decrypted = await decryptFromShare(json.ct, json.iv, sess.vaultKey);
         if (decrypted && decrypted.state) {
-          const merged = mergeDeviceStates(getState(), decrypted.state);
-          merged.settings.userName = sess.username;
+          const merged = applyVerifiedUsernameToState(mergeDeviceStates(getState(), decrypted.state), sess.username);
           applyMergedState(merged);
           needsPushBack = stripPinForCompare(merged) !== stripPinForCompare(decrypted.state);
         }
@@ -255,12 +271,12 @@ export function createAccountController({ apiUrl, getState, applyMergedState, sh
       };
       saveAccountSession(session);
 
-      // Lock display name to verified username & push existing local sanctuary into vault
-      const current = structuredClone(getState());
-      current.settings.userName = json.username;
+      // Lock display name & existing Pastor/Flock aliases to verified username, then push existing local sanctuary into vault
+      const current = applyVerifiedUsernameToState(structuredClone(getState()), json.username);
       current.settings.settingsUpdatedAt = Date.now();
       applyMergedState(current);
-      await pushVault(false);
+      const pushed = await pushVault(false);
+      if (!pushed) scheduleVaultPush();
       onAuthChange?.();
       return { ok: true, username: json.username, recoveryCode };
     } catch {
@@ -309,18 +325,17 @@ export function createAccountController({ apiUrl, getState, applyMergedState, sh
         try {
           const dec = await decryptFromShare(json.vault.ct, json.vault.iv, vaultKey);
           if (dec && dec.state) {
-            const merged = mergeDeviceStates(getState(), dec.state);
-            merged.settings.userName = json.username;
+            const merged = applyVerifiedUsernameToState(mergeDeviceStates(getState(), dec.state), json.username);
             applyMergedState(merged);
           }
         } catch {}
       } else {
-        const current = structuredClone(getState());
-        current.settings.userName = json.username;
+        const current = applyVerifiedUsernameToState(structuredClone(getState()), json.username);
         applyMergedState(current);
       }
 
-      await pushVault(false);
+      const pushed = await pushVault(false);
+      if (!pushed) scheduleVaultPush();
       onAuthChange?.();
       return { ok: true, username: json.username };
     } catch {
@@ -399,8 +414,7 @@ export function createAccountController({ apiUrl, getState, applyMergedState, sh
         try {
           const dec = await decryptFromShare(cJson.vault.ct, cJson.vault.iv, vaultKey);
           if (dec && dec.state) {
-            const merged = mergeDeviceStates(getState(), dec.state);
-            merged.settings.userName = cJson.username;
+            const merged = applyVerifiedUsernameToState(mergeDeviceStates(getState(), dec.state), cJson.username);
             applyMergedState(merged);
           }
         } catch {}
