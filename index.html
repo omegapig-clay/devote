@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Inter:wght@400;500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,500&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="./styles.css?v=125" />
+  <link rel="stylesheet" href="./styles.css?v=126" />
 </head>
 <body>
   <div class="app-shell">
@@ -607,256 +607,279 @@
         <button class="icon-btn icon-btn-sm" id="btn-close-settings" type="button" aria-label="Close">✕</button>
       </div>
       <div class="settings-body">
-        <!-- Personalization -->
-        <div class="settings-group-title">Personalization</div>
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Role</div>
-            <div class="setting-desc" id="role-setting-desc">Choose your workspace layout (Acolyte, Disciple, or Pastor).</div>
+        <!-- Account (Top Card) -->
+        <div class="settings-card">
+          <div class="settings-group-title">Account</div>
+          <div id="account-signed-out">
+            <p class="setting-desc">Claim a unique <strong>@username</strong> for verified identity, automatic cross-device sync, and direct @username connections. Optional — no email needed.</p>
+            <div class="backup-actions" style="margin-top: 10px;">
+              <button class="primary-btn btn-sm" id="btn-open-register" type="button">Create Account</button>
+              <button class="ghost-btn btn-sm" id="btn-open-login" type="button">Sign In</button>
+            </div>
           </div>
-          <div id="role-select-wrap">
-            <select id="select-role" class="select-input">
-              <option value="acolyte">Acolyte</option>
-              <option value="both">Disciple (Acolyte &amp; Pastor)</option>
-              <option value="pastor">Pastor</option>
-            </select>
-          </div>
-          <div id="role-acolyte-lock" class="role-acolyte-lock" hidden>
-            <span class="prayer-badge is-tag" id="role-lock-badge">Acolyte</span>
-            <button class="ghost-btn btn-sm" id="btn-unlock-pastor-role" type="button">Unlock Pastor Mode</button>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Display Name</div>
-            <div class="setting-desc">Used in greetings, Service, calendar &amp; Pastor invites. Hidden in Public Reading Mode.</div>
-          </div>
-          <input type="text" id="input-user-name" class="text-input" style="max-width: 210px;" placeholder="(optional)" maxlength="40" />
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Daily Calendar Goal</div>
-            <div class="setting-desc">Active minutes needed each day to light up your Devotion Calendar.</div>
-          </div>
-          <select id="select-usage-goal" class="select-input">
-            <option value="5">5 minutes</option>
-            <option value="10">10 minutes</option>
-            <option value="15">15 minutes</option>
-            <option value="30">30 minutes</option>
-          </select>
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Service Haptics</div>
-            <div class="setting-desc">Subtle phone vibration on breathing cues and verse reps during Daily Service.</div>
-          </div>
-          <button class="ghost-btn btn-sm" id="btn-settings-haptics" type="button">On</button>
-        </div>
-
-        <hr class="divider" />
-
-        <!-- Appearance -->
-        <div class="settings-group-title">Appearance</div>
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Theme</div>
-            <div class="setting-desc">Switch between Midnight Cobalt, Deep Blackout, and Leather-Bound.</div>
-          </div>
-          <select id="select-theme" class="select-input">
-            <option value="cobalt">Midnight Cobalt</option>
-            <option value="blackout">Deep Blackout</option>
-            <option value="leather">Leather-Bound</option>
-          </select>
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Reading Size</div>
-            <div class="setting-desc">Adjust prayer typography for comfortable reading.</div>
-          </div>
-          <select id="select-font-size" class="select-input">
-            <option value="normal">Comfortable</option>
-            <option value="large">Large</option>
-            <option value="xlarge">Extra Large</option>
-          </select>
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Daily Rotation</div>
-            <div class="setting-desc">How your active prayers advance each day.</div>
-          </div>
-          <select id="select-rotation" class="select-input">
-            <option value="cycle">In Order (Cycle)</option>
-            <option value="shuffle">Daily Shuffle</option>
-          </select>
-        </div>
-
-        <hr class="divider" />
-
-        <!-- Reminders & Calendar Export -->
-        <div class="settings-group-title">Reminders &amp; Notifications</div>
-        <p class="setting-desc">Export recurring <code>.ics</code> alerts to your phone's Calendar for reliable native notifications even when the browser is closed.</p>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Daily Prayer Time</div>
-            <div class="setting-desc">Scheduled time for your daily prayer reminder.</div>
-          </div>
-          <input type="time" id="input-prayer-time" class="select-input" value="08:00" />
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Confession Cadence</div>
-            <div class="setting-desc">Controls in-app overdue nudges and calendar export.</div>
-          </div>
-          <div class="inline-controls">
-            <select id="select-confession-cadence" class="select-input">
-              <option value="off">Off</option>
-              <option value="daily">Daily</option>
-              <option value="every3">Every 3 Days</option>
-              <option value="weekly">Weekly</option>
-            </select>
-            <select id="select-confession-day" class="select-input" hidden aria-label="Confession weekday">
-              <option value="SU">Sunday</option>
-              <option value="MO">Monday</option>
-              <option value="TU">Tuesday</option>
-              <option value="WE">Wednesday</option>
-              <option value="TH">Thursday</option>
-              <option value="FR">Friday</option>
-              <option value="SA">Saturday</option>
-            </select>
-            <input type="time" id="input-confession-time" class="select-input" value="21:00" aria-label="Confession reminder time" />
+          <div id="account-signed-in" hidden>
+            <div class="setting-row" style="margin-bottom: 10px;">
+              <div>
+                <div class="setting-label" id="account-username-label">@username</div>
+                <div class="setting-desc" id="account-sync-desc">Synced across devices.</div>
+              </div>
+              <span class="prayer-badge is-resolved">Signed In</span>
+            </div>
+            <div class="backup-actions">
+              <button class="primary-btn btn-sm" id="btn-account-sync-now" type="button">Sync Now</button>
+              <button class="ghost-btn btn-sm" id="btn-account-recovery" type="button">Recovery Backup</button>
+              <button class="ghost-btn btn-sm" id="btn-account-security" type="button">Password &amp; Question</button>
+              <button class="danger-text-btn" id="btn-account-logout" type="button">Sign Out</button>
+            </div>
           </div>
         </div>
 
-        <div class="backup-actions">
-          <button class="ghost-btn" id="btn-export-prayer-ics" type="button">Add Prayer Reminder (.ics)</button>
-          <button class="ghost-btn" id="btn-export-confession-ics" type="button">Add Confession Reminder (.ics)</button>
-        </div>
+        <!-- Workspace & Profile (Open by default) -->
+        <details class="settings-section" open>
+          <summary class="settings-section-summary">
+            <span>Workspace &amp; Profile</span>
+            <span class="settings-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <div class="settings-section-content">
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">Role</div>
+                <div class="setting-desc" id="role-setting-desc">Choose your workspace layout (Acolyte, Disciple, or Pastor).</div>
+              </div>
+              <div id="role-select-wrap">
+                <select id="select-role" class="select-input">
+                  <option value="acolyte">Acolyte</option>
+                  <option value="both">Disciple (Acolyte &amp; Pastor)</option>
+                  <option value="pastor">Pastor</option>
+                </select>
+              </div>
+              <div id="role-acolyte-lock" class="role-acolyte-lock" hidden>
+                <span class="prayer-badge is-tag" id="role-lock-badge">Acolyte</span>
+                <button class="ghost-btn btn-sm" id="btn-unlock-pastor-role" type="button">Unlock Pastor Mode</button>
+              </div>
+            </div>
 
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Browser Notifications</div>
-            <div class="setting-desc" id="notif-status-desc">Fires local alerts while the app is open.</div>
+            <div class="setting-row" id="display-name-row">
+              <div>
+                <div class="setting-label">Display Name</div>
+                <div class="setting-desc">Used in greetings, Service, calendar &amp; invites. Hidden in Public Reading Mode.</div>
+              </div>
+              <input type="text" id="input-user-name" class="text-input" style="max-width: 210px;" placeholder="(optional)" maxlength="40" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">Daily Calendar Goal</div>
+                <div class="setting-desc">Active minutes needed each day to light up your Devotion Calendar.</div>
+              </div>
+              <select id="select-usage-goal" class="select-input">
+                <option value="5">5 minutes</option>
+                <option value="10">10 minutes</option>
+                <option value="15">15 minutes</option>
+                <option value="30">30 minutes</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">Daily Rotation</div>
+                <div class="setting-desc">How your active prayers advance each day.</div>
+              </div>
+              <select id="select-rotation" class="select-input">
+                <option value="cycle">In Order (Cycle)</option>
+                <option value="shuffle">Daily Shuffle</option>
+              </select>
+            </div>
           </div>
-          <button class="ghost-btn btn-sm" id="btn-enable-notifs" type="button">Enable</button>
-        </div>
+        </details>
 
-        <hr class="divider" />
+        <!-- Appearance & Feel -->
+        <details class="settings-section">
+          <summary class="settings-section-summary">
+            <span>Appearance &amp; Feel</span>
+            <span class="settings-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <div class="settings-section-content">
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">Theme</div>
+                <div class="setting-desc">Midnight Cobalt, Deep Blackout, or Leather-Bound.</div>
+              </div>
+              <select id="select-theme" class="select-input">
+                <option value="cobalt">Midnight Cobalt</option>
+                <option value="blackout">Deep Blackout</option>
+                <option value="leather">Leather-Bound</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">Reading Size</div>
+                <div class="setting-desc">Adjust prayer typography for comfortable reading.</div>
+              </div>
+              <select id="select-font-size" class="select-input">
+                <option value="normal">Comfortable</option>
+                <option value="large">Large</option>
+                <option value="xlarge">Extra Large</option>
+              </select>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">Service Haptics</div>
+                <div class="setting-desc">Subtle phone vibration on breathing cues and verse reps during Daily Service.</div>
+              </div>
+              <button class="ghost-btn btn-sm" id="btn-settings-haptics" type="button">On</button>
+            </div>
+          </div>
+        </details>
 
         <!-- Privacy & Security -->
-        <div class="settings-group-title">Privacy &amp; Security</div>
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">4-Digit PIN Lock</div>
-            <div class="setting-desc" id="pin-status-desc">Not set.</div>
-          </div>
-          <div class="inline-controls">
-            <button class="ghost-btn btn-sm" id="btn-set-pin" type="button">Set PIN</button>
-            <button class="danger-text-btn" id="btn-remove-pin" type="button" hidden>Remove</button>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Blank Screen on App Switch</div>
-            <div class="setting-desc">Covers the screen on phones when switching apps and resumes automatically on return.</div>
-          </div>
-          <button class="ghost-btn btn-sm" id="btn-settings-autoblank" type="button">On</button>
-        </div>
-
-        <div class="setting-row">
-          <div>
-            <div class="setting-label">Public Reading Mode</div>
-            <div class="setting-desc">Display-only filter that softens explicit terms and hides branding without editing your saved prayers.</div>
-          </div>
-          <button class="ghost-btn btn-sm" id="btn-settings-public" type="button">Off</button>
-        </div>
-
-        <hr class="divider" />
-
-        <!-- Account (Optional Zero-Knowledge Username & Password) -->
-        <div class="settings-group-title">Account (Optional)</div>
-        <div id="account-signed-out">
-          <p class="setting-desc">Claim a unique <strong>@username</strong> so Pastors and Acolytes always see your exact name, sync automatically across devices, and connect directly by @username.</p>
-          <div class="backup-actions" style="margin-top: 8px;">
-            <button class="primary-btn btn-sm" id="btn-open-register" type="button">Create Account</button>
-            <button class="ghost-btn btn-sm" id="btn-open-login" type="button">Sign In</button>
-          </div>
-        </div>
-        <div id="account-signed-in" hidden>
-          <div class="setting-row" style="margin-bottom: 8px;">
-            <div>
-              <div class="setting-label" id="account-username-label">@username</div>
-              <div class="setting-desc" id="account-sync-desc">Synced across devices.</div>
+        <details class="settings-section">
+          <summary class="settings-section-summary">
+            <span>Privacy &amp; Security</span>
+            <span class="settings-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <div class="settings-section-content">
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">4-Digit PIN Lock</div>
+                <div class="setting-desc" id="pin-status-desc">Not set.</div>
+              </div>
+              <div class="inline-controls">
+                <button class="ghost-btn btn-sm" id="btn-set-pin" type="button">Set PIN</button>
+                <button class="danger-text-btn" id="btn-remove-pin" type="button" hidden>Remove</button>
+              </div>
             </div>
-            <span class="prayer-badge is-resolved">Signed In</span>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">Blank Screen on App Switch</div>
+                <div class="setting-desc">Covers the screen on phones when switching apps and resumes automatically.</div>
+              </div>
+              <button class="ghost-btn btn-sm" id="btn-settings-autoblank" type="button">On</button>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">Public Reading Mode</div>
+                <div class="setting-desc">Display-only filter that softens explicit terms and hides branding without editing saved prayers.</div>
+              </div>
+              <button class="ghost-btn btn-sm" id="btn-settings-public" type="button">Off</button>
+            </div>
           </div>
-          <div class="backup-actions">
-            <button class="primary-btn btn-sm" id="btn-account-sync-now" type="button">Sync Now</button>
-            <button class="ghost-btn btn-sm" id="btn-account-recovery" type="button">Recovery Backup</button>
-            <button class="ghost-btn btn-sm" id="btn-account-security" type="button">Password &amp; Question</button>
-            <button class="danger-text-btn" id="btn-account-logout" type="button">Sign Out</button>
+        </details>
+
+        <!-- Reminders & Notifications -->
+        <details class="settings-section">
+          <summary class="settings-section-summary">
+            <span>Reminders &amp; Notifications</span>
+            <span class="settings-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <div class="settings-section-content">
+            <p class="setting-desc">Export recurring <code>.ics</code> alerts to your phone's Calendar for reliable native notifications even when the browser is closed.</p>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">Daily Prayer Time</div>
+                <div class="setting-desc">Scheduled time for your daily prayer reminder.</div>
+              </div>
+              <input type="time" id="input-prayer-time" class="select-input" value="08:00" />
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">Confession Cadence</div>
+                <div class="setting-desc">Controls in-app overdue nudges and calendar export.</div>
+              </div>
+              <div class="inline-controls">
+                <select id="select-confession-cadence" class="select-input">
+                  <option value="off">Off</option>
+                  <option value="daily">Daily</option>
+                  <option value="every3">Every 3 Days</option>
+                  <option value="weekly">Weekly</option>
+                </select>
+                <select id="select-confession-day" class="select-input" hidden aria-label="Confession weekday">
+                  <option value="SU">Sunday</option>
+                  <option value="MO">Monday</option>
+                  <option value="TU">Tuesday</option>
+                  <option value="WE">Wednesday</option>
+                  <option value="TH">Thursday</option>
+                  <option value="FR">Friday</option>
+                  <option value="SA">Saturday</option>
+                </select>
+                <input type="time" id="input-confession-time" class="select-input" value="21:00" aria-label="Confession reminder time" />
+              </div>
+            </div>
+
+            <div class="backup-actions">
+              <button class="ghost-btn btn-sm" id="btn-export-prayer-ics" type="button">Add Prayer Reminder (.ics)</button>
+              <button class="ghost-btn btn-sm" id="btn-export-confession-ics" type="button">Add Confession Reminder (.ics)</button>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">Browser Notifications</div>
+                <div class="setting-desc" id="notif-status-desc">Fires local alerts while the app is open.</div>
+              </div>
+              <button class="ghost-btn btn-sm" id="btn-enable-notifs" type="button">Enable</button>
+            </div>
           </div>
-        </div>
+        </details>
 
-        <hr class="divider" />
+        <!-- Sync & Backup -->
+        <details class="settings-section">
+          <summary class="settings-section-summary">
+            <span>Sync &amp; Backup</span>
+            <span class="settings-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <div class="settings-section-content">
+            <div id="legacy-sync-section">
+              <div class="setting-label">Device Sync (No Account)</div>
+              <p class="setting-desc" style="margin-top: 2px;">Pair your phone and laptop via QR or Sync Key without creating an account. Your 4-digit PIN stays per-device.</p>
 
-        <!-- Device Sync (Phone <-> Laptop) -->
-        <div id="legacy-sync-section">
-        <div class="settings-group-title">Device Sync (Phone &harr; Laptop)</div>
-        <p class="setting-desc">Sync between your phone and laptop. Your 4-digit PIN stays per-device.</p>
+              <div id="sync-setup-box">
+                <div class="backup-actions" style="margin-top: 8px;">
+                  <button class="primary-btn btn-sm" id="btn-enable-sync" type="button">Enable Device Sync</button>
+                </div>
+                <div class="pastor-invite-url-row" style="margin-top: 10px;">
+                  <input type="text" id="input-sync-key" class="text-input" placeholder="Paste Sync Key or link from your other device" />
+                  <button class="ghost-btn btn-sm" id="btn-link-sync-key" type="button">Link Device</button>
+                </div>
+              </div>
 
-        <div id="sync-setup-box">
-          <div class="backup-actions" style="margin-top: 8px;">
-            <button class="primary-btn btn-sm" id="btn-enable-sync" type="button">Enable Device Sync</button>
+              <div id="sync-active-box" hidden>
+                <p class="setting-desc" id="sync-status-desc" style="margin-top: 6px; color: var(--done);"></p>
+                <div class="backup-actions" style="margin-top: 8px;">
+                  <button class="primary-btn btn-sm" id="btn-device-sync-now" type="button">Sync Now</button>
+                  <button class="ghost-btn btn-sm" id="btn-show-sync-qr" type="button">Show QR Code</button>
+                  <button class="ghost-btn btn-sm" id="btn-copy-sync-link" type="button">Copy Sync Link</button>
+                  <button class="ghost-btn btn-sm" id="btn-copy-sync-key" type="button">Copy Sync Key</button>
+                  <button class="danger-text-btn" id="btn-disable-sync" type="button">Disable Sync</button>
+                </div>
+                <div id="sync-qr-panel" class="sync-qr-panel" hidden>
+                  <canvas id="sync-qr-canvas" class="sync-qr-canvas" aria-label="Device Sync QR Code"></canvas>
+                  <p class="setting-desc">Scan with your phone's camera to pair.</p>
+                </div>
+              </div>
+              <hr class="divider" style="margin: 14px 0;" />
+            </div>
+
+            <div class="setting-label">Local Backup</div>
+            <p class="setting-desc" style="margin-top: 2px;">Export or restore a JSON backup file anytime.</p>
+            <div class="backup-actions" style="margin-top: 8px;">
+              <button class="ghost-btn btn-sm" id="btn-export" type="button">Export JSON</button>
+              <label class="ghost-btn btn-sm file-label">
+                Import Backup
+                <input type="file" id="input-import" accept="application/json,.json" hidden />
+              </label>
+              <button class="danger-text-btn" id="btn-reset-data" type="button">Reset All Data</button>
+            </div>
+            <p class="backup-feedback" id="backup-feedback" aria-live="polite"></p>
           </div>
-          <div class="pastor-invite-url-row" style="margin-top: 10px;">
-            <input type="text" id="input-sync-key" class="text-input" placeholder="Paste Sync Key or link from your other device" />
-            <button class="ghost-btn btn-sm" id="btn-link-sync-key" type="button">Link Device</button>
-          </div>
-        </div>
+        </details>
 
-        <div id="sync-active-box" hidden>
-          <p class="setting-desc" id="sync-status-desc" style="margin-top: 6px; color: var(--done);"></p>
-          <div class="backup-actions" style="margin-top: 8px;">
-            <button class="primary-btn btn-sm" id="btn-device-sync-now" type="button">Sync Now</button>
-            <button class="ghost-btn btn-sm" id="btn-show-sync-qr" type="button">Show QR Code</button>
-            <button class="ghost-btn btn-sm" id="btn-copy-sync-link" type="button">Copy Sync Link</button>
-            <button class="ghost-btn btn-sm" id="btn-copy-sync-key" type="button">Copy Sync Key</button>
-            <button class="danger-text-btn" id="btn-disable-sync" type="button">Disable Sync</button>
-          </div>
-          <div id="sync-qr-panel" class="sync-qr-panel" hidden>
-            <canvas id="sync-qr-canvas" class="sync-qr-canvas" aria-label="Device Sync QR Code"></canvas>
-            <p class="setting-desc">Scan with your phone's camera to pair.</p>
-          </div>
-        </div>
-        </div>
-
-        <hr class="divider" />
-
-        <!-- Data Backup -->
-        <div class="settings-group-title">Backup &amp; Restore</div>
-        <p class="setting-desc">Export a JSON backup anytime to keep a copy.</p>
-        <div class="backup-actions">
-          <button class="ghost-btn" id="btn-export" type="button">Export JSON Backup</button>
-          <label class="ghost-btn file-label">
-            Import Backup
-            <input type="file" id="input-import" accept="application/json,.json" hidden />
-          </label>
-          <button class="danger-text-btn" id="btn-reset-data" type="button">Reset All Data</button>
-        </div>
-        <p class="backup-feedback" id="backup-feedback" aria-live="polite"></p>
-
-        <hr class="divider" />
-
-        <!-- Credits -->
-        <div class="settings-group-title">About</div>
+        <!-- About -->
         <div class="about-card">
           <div class="about-brand">
             <img src="./icon.svg?v=28" alt="" class="about-icon" aria-hidden="true" />
@@ -1754,7 +1777,7 @@
   <!-- TOAST NOTIFICATION -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="./base-content.js?v=125"></script>
-  <script type="module" src="./app.js?v=125"></script>
+  <script src="./base-content.js?v=126"></script>
+  <script type="module" src="./app.js?v=126"></script>
 </body>
 </html>

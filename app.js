@@ -10,17 +10,17 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=125';
+} from './js/crypto.js?v=126';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=125';
-import { createRitualController } from './js/ritual.js?v=125';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=125';
-import { createAccountController } from './js/auth.js?v=125';
-import { renderQrToCanvas } from './js/qr.js?v=125';
-import { createGuideController } from './js/guide.js?v=125';
+} from './js/reminders.js?v=126';
+import { createRitualController } from './js/ritual.js?v=126';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=126';
+import { createAccountController } from './js/auth.js?v=126';
+import { renderQrToCanvas } from './js/qr.js?v=126';
+import { createGuideController } from './js/guide.js?v=126';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -30,14 +30,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=125';
+} from './js/flock-board.js?v=126';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=125';
+} from './js/voice.js?v=126';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -2344,8 +2344,10 @@ import {
       }
     }
 
+    const nameRow = document.getElementById('display-name-row');
     const nameInput = document.getElementById('input-user-name');
     const signedInSess = accountCtrl?.getSession();
+    if (nameRow) nameRow.hidden = Boolean(signedInSess);
     if (nameInput) {
       nameInput.readOnly = Boolean(signedInSess);
       nameInput.title = signedInSess ? 'Managed by your signed-in Devote account' : '';
