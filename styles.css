@@ -394,6 +394,7 @@ code {
   font-weight: 500;
   padding: 8px 13px;
   border-radius: var(--radius-sm);
+  text-decoration: none;
   transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 
@@ -1299,6 +1300,18 @@ code {
 .app-footer strong {
   color: var(--ink-secondary);
   font-weight: 600;
+}
+
+.footer-link {
+  color: var(--ink-secondary);
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 0.16s ease;
+}
+
+.footer-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
 }
 
 @keyframes fadeOpacity {
