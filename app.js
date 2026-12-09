@@ -10,17 +10,17 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=119';
+} from './js/crypto.js?v=120';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=119';
-import { createRitualController } from './js/ritual.js?v=119';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=119';
-import { createAccountController } from './js/auth.js?v=119';
-import { renderQrToCanvas } from './js/qr.js?v=119';
-import { createGuideController } from './js/guide.js?v=119';
+} from './js/reminders.js?v=120';
+import { createRitualController } from './js/ritual.js?v=120';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=120';
+import { createAccountController } from './js/auth.js?v=120';
+import { renderQrToCanvas } from './js/qr.js?v=120';
+import { createGuideController } from './js/guide.js?v=120';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -30,14 +30,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=119';
+} from './js/flock-board.js?v=120';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=119';
+} from './js/voice.js?v=120';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -3916,6 +3916,8 @@ import {
         else if (pendingSharedPenance) openPenanceReceivedModal();
         else if (pendingPastorInvite) openPastorInviteModal();
         else if (pendingAcolyteInvite) openAcolyteInviteModal();
+        else if (!state.settings.roleChosen) document.getElementById('role-onboarding-modal').hidden = false;
+        else maybePromptAccountOnBoot();
       } else {
         shakePinDots('Incorrect PIN. Try again.');
       }
@@ -6280,6 +6282,8 @@ import {
     const recView = document.getElementById('auth-recovery-view');
     if (tabsWrap) tabsWrap.hidden = tab === 'recover';
     if (recView) recView.hidden = true;
+    const guestFooter = document.getElementById('auth-guest-footer');
+    if (guestFooter) guestFooter.hidden = !authModalWasBootPrompt || tab === 'recover';
     document.querySelectorAll('[data-auth-tab]').forEach((b) => {
       const active = b.dataset.authTab === tab;
       b.classList.toggle('is-active', active);
@@ -6294,9 +6298,14 @@ import {
     });
   }
 
-  function openAuthModal(tab = 'login') {
+  let authModalWasBootPrompt = false;
+
+  function openAuthModal(tab = 'login', { isBootPrompt = false } = {}) {
     const modal = document.getElementById('auth-modal');
     if (!modal) return;
+    authModalWasBootPrompt = Boolean(isBootPrompt);
+    const guestFooter = document.getElementById('auth-guest-footer');
+    if (guestFooter) guestFooter.hidden = !authModalWasBootPrompt;
     switchAuthTab(tab);
     if (tab === 'register') {
       const regUser = document.getElementById('input-reg-username');
@@ -6307,6 +6316,13 @@ import {
     modal.hidden = false;
   }
 
+  function maybePromptAccountOnBoot() {
+    if (accountCtrl?.isSignedIn()) return;
+    if (state.settings.accountPromptDismissed) return;
+    if (pendingSharedPrayer || pendingSharedConfession || pendingSharedPenance || pendingPastorInvite || pendingAcolyteInvite) return;
+    openAuthModal('login', { isBootPrompt: true });
+  }
+
   function showRecoveryBackupView(code, username) {
     const modal = document.getElementById('auth-modal');
     if (!modal) return;
@@ -6315,6 +6331,8 @@ import {
     document.getElementById('auth-login-form').hidden = true;
     document.getElementById('auth-register-form').hidden = true;
     document.getElementById('auth-recover-form').hidden = true;
+    const guestFooter = document.getElementById('auth-guest-footer');
+    if (guestFooter) guestFooter.hidden = true;
     const view = document.getElementById('auth-recovery-view');
     const codeBox = document.getElementById('recovery-code-display');
     if (codeBox) codeBox.textContent = code || 'Not cached on this device — reset password from Settings to generate a fresh code.';
@@ -6332,6 +6350,11 @@ import {
   function closeAuthModal() {
     const modal = document.getElementById('auth-modal');
     if (modal) modal.hidden = true;
+    if (authModalWasBootPrompt && !accountCtrl?.isSignedIn()) {
+      authModalWasBootPrompt = false;
+      state.settings.accountPromptDismissed = true;
+      saveState({ skipDeviceSync: true });
+    }
   }
 
   function openAccountSecurityModal() {
@@ -7354,6 +7377,8 @@ import {
     document.getElementById('btn-account-logout')?.addEventListener('click', () => {
       if (confirm('Sign out of your Devote account on this device? Your local data stays safe here.')) {
         accountCtrl?.logout();
+        state.settings.accountPromptDismissed = true;
+        saveState({ skipDeviceSync: true });
         incomingLinkRequests = [];
         updatePastorInboxBadge();
         renderIncomingLinkRequests();
@@ -7363,6 +7388,7 @@ import {
 
     // Auth Modal Controls
     document.getElementById('btn-close-auth')?.addEventListener('click', closeAuthModal);
+    document.getElementById('btn-auth-continue-guest')?.addEventListener('click', closeAuthModal);
     document.getElementById('auth-modal')?.addEventListener('click', (e) => {
       if (e.target.id === 'auth-modal') closeAuthModal();
     });
@@ -7831,6 +7857,8 @@ import {
     openPinOverlay('unlock');
   } else if (!state.settings.roleChosen && !pendingPastorInvite && !pendingAcolyteInvite) {
     document.getElementById('role-onboarding-modal').hidden = false;
+  } else {
+    maybePromptAccountOnBoot();
   }
 
   if ('serviceWorker' in navigator) {

@@ -3676,6 +3676,11 @@ code {
   border-top: 1px solid var(--border);
 }
 
+.auth-guest-footer {
+  text-align: center;
+  padding-top: 6px;
+}
+
 .auth-recovery-view:not([hidden]) {
   display: flex;
   flex-direction: column;
