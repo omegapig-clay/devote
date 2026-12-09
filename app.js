@@ -10,17 +10,17 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=122';
+} from './js/crypto.js?v=123';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=122';
-import { createRitualController } from './js/ritual.js?v=122';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=122';
-import { createAccountController } from './js/auth.js?v=122';
-import { renderQrToCanvas } from './js/qr.js?v=122';
-import { createGuideController } from './js/guide.js?v=122';
+} from './js/reminders.js?v=123';
+import { createRitualController } from './js/ritual.js?v=123';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=123';
+import { createAccountController } from './js/auth.js?v=123';
+import { renderQrToCanvas } from './js/qr.js?v=123';
+import { createGuideController } from './js/guide.js?v=123';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -30,14 +30,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=122';
+} from './js/flock-board.js?v=123';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=122';
+} from './js/voice.js?v=123';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -6090,7 +6090,10 @@ import {
           </div>
           <div class="flock-detail-block">
             <span class="flock-detail-label">Devotion Calendar</span>
-            <span class="pastor-link-meta">${s.daysMetMonth || 0} / ${s.daysInMonth || 30} days met this month</span>
+            <div class="flock-selected-day-bar">
+              <span class="pastor-link-meta">${s.daysMetMonth || 0} / ${s.daysInMonth || 30} days met this month</span>
+              <button class="ghost-btn btn-sm" data-action="view-history" type="button">View Calendar</button>
+            </div>
           </div>
         `;
       }
@@ -6116,7 +6119,6 @@ import {
               <button class="ghost-btn btn-sm" data-assign="prayer" type="button">+ Prayer</button>
               <button class="ghost-btn btn-sm" data-assign="verse" type="button">+ Verse</button>
               <button class="ghost-btn btn-sm" data-assign="penance" type="button">+ Penance</button>
-              ${entry?.status ? '<button class="ghost-btn btn-sm" data-action="view-history" type="button">Full History</button>' : ''}
             </div>
             <div class="inline-controls">
               <button class="ghost-btn btn-sm" data-action="rename-flock" type="button">Rename</button>
@@ -6192,26 +6194,216 @@ import {
     clearFlockRamCache();
   }
 
-  // --- Read-Only Acolyte Full History Viewer (RAM-only, no copy/save/export) ---
-  function switchFlockHistoryTab(tab) {
-    const daysEl = document.getElementById('flock-history-days-list');
-    const confsEl = document.getElementById('flock-history-confessions-list');
-    document.querySelectorAll('[data-history-tab]').forEach((b) => {
-      const active = b.dataset.historyTab === tab;
-      b.classList.toggle('is-active', active);
-      b.setAttribute('aria-selected', String(active));
-    });
-    if (daysEl) daysEl.hidden = tab !== 'days';
-    if (confsEl) confsEl.hidden = tab !== 'confessions';
-  }
+  // --- Read-Only Acolyte History Calendar (RAM-only, no copy/save/export) ---
+  let flockCalChannelId = null;
+  let flockCalYear = new Date().getFullYear();
+  let flockCalMonth = new Date().getMonth();
+  let flockCalSelectedKey = getTodayKey();
 
   function closeFlockHistoryModal() {
     const modal = document.getElementById('flock-history-modal');
     if (modal) modal.hidden = true;
-    const daysEl = document.getElementById('flock-history-days-list');
-    const confsEl = document.getElementById('flock-history-confessions-list');
-    if (daysEl) daysEl.innerHTML = '';
-    if (confsEl) confsEl.innerHTML = '';
+    flockCalChannelId = null;
+    const grid = document.getElementById('flock-cal-grid');
+    const card = document.getElementById('flock-cal-day-card');
+    if (grid) grid.innerHTML = '';
+    if (card) { card.innerHTML = ''; card.hidden = true; }
+  }
+
+  function getFlockHistoryMaps(status) {
+    const dayMap = new Map();
+    const weekArr = Array.isArray(status?.weekUsage) ? status.weekUsage : [];
+    weekArr.forEach((d) => {
+      if (d?.key && !d.isFuture) dayMap.set(d.key, d);
+    });
+    const histArr = Array.isArray(status?.historyDays) ? status.historyDays : [];
+    histArr.forEach((d) => {
+      if (d?.key) dayMap.set(d.key, d);
+    });
+
+    const confByDay = new Map();
+    const confs = Array.isArray(status?.confessionHistory)
+      ? status.confessionHistory
+      : (Array.isArray(status?.confessions) ? status.confessions : []);
+    confs.forEach((c) => {
+      const dt = c?.createdAt ? new Date(c.createdAt) : null;
+      if (!dt || Number.isNaN(dt.getTime())) return;
+      const k = getTodayKey(dt);
+      if (!confByDay.has(k)) confByDay.set(k, []);
+      confByDay.get(k).push(c);
+    });
+    return { dayMap, confByDay };
+  }
+
+  function renderFlockCalSelectedDay(status, dayMap, confByDay) {
+    const detailEl = document.getElementById('flock-cal-day-detail');
+    const cardEl = document.getElementById('flock-cal-day-card');
+    if (!detailEl || !cardEl) return;
+
+    const key = flockCalSelectedKey || status.dateKey || getTodayKey();
+    const d = dayMap.get(key) || null;
+    const dayConfs = confByDay.get(key) || [];
+    const goal = Number(status.usageGoalSec) || 300;
+    const sec = Number(d?.usageSec || 0);
+    const goalMins = Math.round(goal / 60);
+
+    detailEl.textContent = sec >= goal
+      ? `${formatKeyDate(key)} — ${formatUsageDuration(sec)} (${goalMins}m+ goal met)`
+      : sec > 0
+      ? `${formatKeyDate(key)} — ${formatUsageDuration(sec)}`
+      : `${formatKeyDate(key)} — No devotion time logged`;
+
+    const prayers = Array.isArray(d?.prayersRead) ? d.prayersRead : [];
+    const services = Number(d?.servicesCompleted || 0);
+    const verseReps = Number(d?.verseReps || 0);
+    const reflection = d ? d.reflection : null;
+    const hasReflection = typeof reflection === 'string' && reflection.trim().length > 0;
+
+    if (!d && dayConfs.length === 0) {
+      cardEl.hidden = true;
+      cardEl.innerHTML = '';
+      return;
+    }
+
+    const parts = [];
+    const summaryBits = [];
+    if (services > 0) summaryBits.push(`${services} Service${services === 1 ? '' : 's'}`);
+    if (verseReps > 0) summaryBits.push(`${verseReps} verse rep${verseReps === 1 ? '' : 's'}`);
+    if (summaryBits.length > 0) {
+      parts.push(`<div class="calendar-day-card-meta">${escapeHtml(summaryBits.join(' · '))}</div>`);
+    }
+
+    if (prayers.length > 0) {
+      parts.push(`
+        <div class="flock-detail-block">
+          <span class="flock-detail-label">Prayers Read</span>
+          <ul class="flock-prayers-list">${prayers.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>
+        </div>
+      `);
+    }
+
+    if (hasReflection) {
+      parts.push(`
+        <div class="flock-detail-block">
+          <span class="flock-detail-label">Reflection</span>
+          <blockquote class="flock-reflection-quote">${escapeHtml(reflection)}</blockquote>
+        </div>
+      `);
+    } else if (d && reflection === null) {
+      parts.push(`<span class="pastor-link-meta">Reflections private (not shared)</span>`);
+    }
+
+    if (dayConfs.length > 0) {
+      parts.push(`
+        <div class="flock-detail-block">
+          <span class="flock-detail-label">Confessions (${dayConfs.length})</span>
+          ${dayConfs.map((c) => `
+            <div class="flock-confession-item">
+              <div class="prayer-item-title-row">
+                <span class="prayer-badge is-tag">${escapeHtml(c.category || 'Confession')}</span>
+                <span class="pastor-link-meta">${escapeHtml(c.status || 'carried')}</span>
+              </div>
+              <div class="flock-confession-text">${escapeHtml(c.body || '')}</div>
+              ${c.penance ? `<div class="flock-confession-foot"><span>Penance: ${escapeHtml(c.penance)} (${c.penanceDone ? 'Done ✓' : 'Pending'})</span></div>` : ''}
+            </div>
+          `).join('')}
+        </div>
+      `);
+    }
+
+    if (parts.length === 0) {
+      cardEl.hidden = true;
+      cardEl.innerHTML = '';
+      return;
+    }
+
+    cardEl.innerHTML = parts.join('');
+    cardEl.hidden = false;
+  }
+
+  function renderFlockHistoryCalendar() {
+    if (!flockCalChannelId) return;
+    const entry = flockStatusCache.get(flockCalChannelId);
+    const grid = document.getElementById('flock-cal-grid');
+    if (!entry?.status || !grid) return;
+
+    const s = entry.status;
+    const { dayMap, confByDay } = getFlockHistoryMaps(s);
+    const now = new Date();
+    const todayKey = s.dateKey || getTodayKey(now);
+    const goal = Number(s.usageGoalSec) || 300;
+    const isCurrentMonth = flockCalYear === now.getFullYear() && flockCalMonth === now.getMonth();
+
+    const monthDate = new Date(flockCalYear, flockCalMonth, 1);
+    document.getElementById('flock-cal-month-title').textContent =
+      monthDate.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    document.getElementById('btn-flock-cal-next').disabled = isCurrentMonth;
+    document.getElementById('btn-flock-cal-today').hidden = isCurrentMonth;
+
+    const daysInMonth = new Date(flockCalYear, flockCalMonth + 1, 0).getDate();
+    const firstWeekday = monthDate.getDay();
+    let daysMetInMonth = 0;
+
+    grid.innerHTML = '';
+    for (let i = 0; i < firstWeekday; i++) {
+      const spacer = document.createElement('span');
+      spacer.className = 'calendar-day-spacer';
+      spacer.setAttribute('aria-hidden', 'true');
+      grid.appendChild(spacer);
+    }
+
+    for (let day = 1; day <= daysInMonth; day++) {
+      const y = flockCalYear;
+      const m = String(flockCalMonth + 1).padStart(2, '0');
+      const dd = String(day).padStart(2, '0');
+      const key = `${y}-${m}-${dd}`;
+      const d = dayMap.get(key) || null;
+      const sec = Number(d?.usageSec || 0);
+      const hasActivity = Boolean(d?.prayed || d?.verseReps > 0 || d?.servicesCompleted > 0 || confByDay.has(key));
+      const isFuture = key > todayKey;
+      const isToday = key === todayKey;
+      const isGoal = !isFuture && sec >= goal;
+      const isPartial = !isFuture && !isGoal && (sec > 0 || hasActivity);
+
+      if (isGoal) daysMetInMonth++;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'calendar-day';
+      btn.dataset.key = key;
+      btn.textContent = String(day);
+      if (isFuture) {
+        btn.classList.add('is-future');
+        btn.disabled = true;
+      }
+      if (isPartial) btn.classList.add('is-partial');
+      if (isGoal) btn.classList.add('is-goal');
+      if (isToday) btn.classList.add('is-today');
+      if (key === flockCalSelectedKey) btn.classList.add('is-selected');
+
+      if (!isFuture) {
+        btn.addEventListener('click', () => {
+          flockCalSelectedKey = key;
+          grid.querySelectorAll('.calendar-day.is-selected').forEach((el) => el.classList.remove('is-selected'));
+          btn.classList.add('is-selected');
+          renderFlockCalSelectedDay(s, dayMap, confByDay);
+        });
+      }
+      grid.appendChild(btn);
+    }
+
+    const goalMins = Math.round(goal / 60);
+    document.getElementById('flock-cal-month-count').textContent = `${daysMetInMonth} / ${daysInMonth}`;
+    const streak = Number(s.usageStreak || 0);
+    document.getElementById('flock-cal-streak-count').textContent = streak === 1 ? '1 day' : `${streak} days`;
+    const streakLabel = document.getElementById('flock-cal-streak-label');
+    if (streakLabel) streakLabel.textContent = `${goalMins}m+ usage streak`;
+    const legUnder = document.getElementById('flock-cal-legend-under');
+    const legOver = document.getElementById('flock-cal-legend-over');
+    if (legUnder) legUnder.textContent = `< ${goalMins}m`;
+    if (legOver) legOver.textContent = `${goalMins}m+`;
+
+    renderFlockCalSelectedDay(s, dayMap, confByDay);
   }
 
   function openFlockHistoryModal(channelId) {
@@ -6219,79 +6411,17 @@ import {
     const entry = flockStatusCache.get(channelId);
     const modal = document.getElementById('flock-history-modal');
     if (!f || !entry?.status || !modal) {
-      showToast('Refresh Flock first to view history.');
+      showToast('Refresh Flock first to view calendar.');
       return;
     }
-    const s = entry.status;
+    flockCalChannelId = channelId;
+    const now = new Date();
+    flockCalYear = now.getFullYear();
+    flockCalMonth = now.getMonth();
+    flockCalSelectedKey = entry.status.dateKey || getTodayKey(now);
     const heading = document.getElementById('flock-history-heading');
-    if (heading) heading.textContent = `${f.acolyteAlias} — History`;
-
-    const daysEl = document.getElementById('flock-history-days-list');
-    const confsEl = document.getElementById('flock-history-confessions-list');
-    const historyDays = Array.isArray(s.historyDays)
-      ? s.historyDays
-      : (Array.isArray(s.weekUsage) ? s.weekUsage.filter((d) => !d.isFuture && (d.usageSec > 0 || d.prayed || d.verseReps > 0)).reverse() : []);
-
-    if (daysEl) {
-      if (historyDays.length === 0) {
-        daysEl.innerHTML = `<p class="setting-desc">No devotion history recorded yet.</p>`;
-      } else {
-        daysEl.innerHTML = historyDays.map((d) => {
-          const goalMet = (d.usageSec || 0) >= (s.usageGoalSec || 300);
-          const metaParts = [
-            d.usageSec > 0 ? `${formatUsageDuration(d.usageSec)}${goalMet ? ' (goal met)' : ''}` : '0m',
-            d.verseReps > 0 ? `${d.verseReps} verse rep${d.verseReps === 1 ? '' : 's'}` : null,
-            d.servicesCompleted > 0 ? `${d.servicesCompleted} service${d.servicesCompleted === 1 ? '' : 's'}` : null
-          ].filter(Boolean).join(' · ');
-
-          const prayersHtml = Array.isArray(d.prayersRead) && d.prayersRead.length > 0
-            ? `<ul class="flock-prayers-list">${d.prayersRead.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>`
-            : `<span class="pastor-link-meta">No prayers recorded</span>`;
-
-          const reflHtml = d.reflection === null
-            ? `<span class="pastor-link-meta">Reflections private (not shared)</span>`
-            : (d.reflection && d.reflection.trim()
-              ? `<blockquote class="flock-reflection-quote">${escapeHtml(d.reflection)}</blockquote>`
-              : '');
-
-          return `
-            <div class="flock-history-day-card">
-              <div class="flock-history-day-head">
-                <strong>${escapeHtml(formatKeyDate(d.key))}</strong>
-                <span class="pastor-link-meta">${escapeHtml(metaParts)}</span>
-              </div>
-              ${prayersHtml}
-              ${reflHtml}
-            </div>
-          `;
-        }).join('');
-      }
-    }
-
-    const confs = Array.isArray(s.confessionHistory)
-      ? s.confessionHistory
-      : (Array.isArray(s.confessions) ? s.confessions : []);
-    if (confsEl) {
-      if (confs.length === 0) {
-        confsEl.innerHTML = `<p class="setting-desc">No confessions in history yet.</p>`;
-      } else {
-        confsEl.innerHTML = confs.map((c) => {
-          const dateStr = c.createdAt ? new Date(c.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-          return `
-            <div class="flock-confession-item">
-              <div class="prayer-item-title-row">
-                <span class="prayer-badge is-tag">${escapeHtml(c.category || 'Confession')}</span>
-                <span class="pastor-link-meta">${escapeHtml(c.status || 'carried')}${dateStr ? ` · ${escapeHtml(dateStr)}` : ''}</span>
-              </div>
-              <div class="flock-confession-text">${escapeHtml(c.body || '')}</div>
-              ${c.penance ? `<div class="flock-confession-foot"><span>Penance: ${escapeHtml(c.penance)} (${c.penanceDone ? 'Done ✓' : 'Pending'})</span></div>` : ''}
-            </div>
-          `;
-        }).join('');
-      }
-    }
-
-    switchFlockHistoryTab('days');
+    if (heading) heading.textContent = `${f.acolyteAlias} — Devotion Calendar`;
+    renderFlockHistoryCalendar();
     modal.hidden = false;
   }
 
@@ -7422,14 +7552,30 @@ import {
       }
     });
 
-    // Read-only Acolyte Full History Modal controls & copy/save prevention
+    // Read-only Acolyte History Calendar controls & copy/save prevention
     const historyModalEl = document.getElementById('flock-history-modal');
     document.getElementById('btn-close-flock-history')?.addEventListener('click', closeFlockHistoryModal);
     historyModalEl?.addEventListener('click', (e) => {
       if (e.target.id === 'flock-history-modal') closeFlockHistoryModal();
     });
-    document.querySelectorAll('[data-history-tab]').forEach((btn) => {
-      btn.addEventListener('click', () => switchFlockHistoryTab(btn.dataset.historyTab));
+    document.getElementById('btn-flock-cal-prev')?.addEventListener('click', () => {
+      flockCalMonth -= 1;
+      if (flockCalMonth < 0) { flockCalMonth = 11; flockCalYear -= 1; }
+      renderFlockHistoryCalendar();
+    });
+    document.getElementById('btn-flock-cal-next')?.addEventListener('click', () => {
+      const now = new Date();
+      if (flockCalYear === now.getFullYear() && flockCalMonth === now.getMonth()) return;
+      flockCalMonth += 1;
+      if (flockCalMonth > 11) { flockCalMonth = 0; flockCalYear += 1; }
+      renderFlockHistoryCalendar();
+    });
+    document.getElementById('btn-flock-cal-today')?.addEventListener('click', () => {
+      const now = new Date();
+      flockCalYear = now.getFullYear();
+      flockCalMonth = now.getMonth();
+      flockCalSelectedKey = getTodayKey(now);
+      renderFlockHistoryCalendar();
     });
     ['copy', 'cut', 'contextmenu', 'dragstart'].forEach((evtName) => {
       historyModalEl?.addEventListener(evtName, (e) => {
