@@ -10,16 +10,16 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=112';
+} from './js/crypto.js?v=113';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=112';
-import { createRitualController } from './js/ritual.js?v=112';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=112';
-import { renderQrToCanvas } from './js/qr.js?v=112';
-import { createGuideController } from './js/guide.js?v=112';
+} from './js/reminders.js?v=113';
+import { createRitualController } from './js/ritual.js?v=113';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=113';
+import { renderQrToCanvas } from './js/qr.js?v=113';
+import { createGuideController } from './js/guide.js?v=113';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -29,14 +29,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=112';
+} from './js/flock-board.js?v=113';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=112';
+} from './js/voice.js?v=113';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -4876,6 +4876,39 @@ import {
     }
   }
 
+  function renamePastorLink(channelId) {
+    const link = (state.pastorLinks || []).find((l) => l.channelId === channelId);
+    if (!link) return;
+    const next = prompt('Rename Pastor:', link.pastorAlias || '');
+    if (next === null) return;
+    const cleaned = next.trim().slice(0, 40);
+    if (!cleaned) return;
+    link.pastorAlias = cleaned;
+    link.updatedAt = Date.now();
+    saveState();
+    deviceSync?.push(false);
+    renderPastorLinks();
+    renderConfessions();
+    showToast(`Pastor renamed to ${cleaned}.`);
+  }
+
+  function renameFlockMember(channelId) {
+    const f = (state.flockLinks || []).find((x) => x.channelId === channelId);
+    if (!f) return;
+    const next = prompt('Rename Acolyte:', f.acolyteAlias || '');
+    if (next === null) return;
+    const cleaned = next.trim().slice(0, 40);
+    if (!cleaned) return;
+    f.acolyteAlias = cleaned;
+    f.updatedAt = Date.now();
+    saveState();
+    deviceSync?.push(false);
+    renderFlockList();
+    renderFlockPage();
+    renderPastorConfessions();
+    showToast(`Acolyte renamed to ${cleaned}.`);
+  }
+
   function removeFlockMember(channelId) {
     const f = (state.flockLinks || []).find((x) => x.channelId === channelId);
     if (!f) return;
@@ -5087,7 +5120,10 @@ import {
         </div>
         <div class="pastor-link-actions">
           <span class="pastor-link-meta">Alias: ${escapeHtml(link.myAlias)} · ${sharedCount} shared confession${sharedCount === 1 ? '' : 's'}</span>
-          <button class="danger-text-btn" data-action="disconnect" type="button">Disconnect &amp; Wipe</button>
+          <div class="inline-controls">
+            <button class="ghost-btn btn-sm" data-action="rename-pastor" type="button">Rename</button>
+            <button class="danger-text-btn" data-action="disconnect" type="button">Disconnect &amp; Wipe</button>
+          </div>
         </div>
       `;
       card.querySelector('.toggle-share-reflections').addEventListener('change', (e) => {
@@ -5098,6 +5134,7 @@ import {
           showToast(link.shareReflections ? `Reflections shared with ${link.pastorAlias}.` : `Reflections hidden from ${link.pastorAlias}.`);
         });
       });
+      card.querySelector('[data-action="rename-pastor"]').addEventListener('click', () => renamePastorLink(link.channelId));
       card.querySelector('[data-action="disconnect"]').addEventListener('click', () => disconnectPastorLink(link.channelId));
       list.appendChild(card);
     });
@@ -5745,7 +5782,10 @@ import {
               <button class="ghost-btn btn-sm" data-assign="verse" type="button">+ Verse</button>
               <button class="ghost-btn btn-sm" data-assign="penance" type="button">+ Penance</button>
             </div>
-            <button class="danger-text-btn" data-action="remove-flock" type="button">Remove</button>
+            <div class="inline-controls">
+              <button class="ghost-btn btn-sm" data-action="rename-flock" type="button">Rename</button>
+              <button class="danger-text-btn" data-action="remove-flock" type="button">Remove</button>
+            </div>
           </div>
         </div>
       `;
@@ -5781,6 +5821,7 @@ import {
       card.querySelectorAll('[data-role-approve]').forEach((btn) => {
         btn.addEventListener('click', () => respondToRoleRequest(f.channelId, btn.dataset.roleApprove === 'true', btn.dataset.roleTarget || 'both'));
       });
+      card.querySelector('[data-action="rename-flock"]').addEventListener('click', () => renameFlockMember(f.channelId));
       card.querySelector('[data-action="remove-flock"]').addEventListener('click', () => removeFlockMember(f.channelId));
 
       list.appendChild(card);
