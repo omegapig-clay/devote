@@ -3657,7 +3657,25 @@ code {
   display: block;
 }
 
-/* Devote v4.0: Recovery Code Box */
+/* Devote v4.0: Auth Tabs, Recovery Code Box & View */
+#auth-tabs {
+  flex-wrap: nowrap;
+}
+
+#auth-tabs .sub-tab {
+  flex: 1 1 0;
+  white-space: nowrap;
+  padding: 7px 8px;
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.auth-recovery-view:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .recovery-code-box {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 1.08rem;
