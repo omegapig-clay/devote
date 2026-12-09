@@ -10,17 +10,17 @@ import {
   encryptForShare,
   encryptWithKey,
   decryptFromShare
-} from './js/crypto.js?v=126';
+} from './js/crypto.js?v=127';
 import {
   downloadFile,
   exportPrayerReminderIcs as exportPrayerIcsFile,
   exportConfessionReminderIcs as exportConfessionIcsFile
-} from './js/reminders.js?v=126';
-import { createRitualController } from './js/ritual.js?v=126';
-import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=126';
-import { createAccountController } from './js/auth.js?v=126';
-import { renderQrToCanvas } from './js/qr.js?v=126';
-import { createGuideController } from './js/guide.js?v=126';
+} from './js/reminders.js?v=127';
+import { createRitualController } from './js/ritual.js?v=127';
+import { createDeviceSyncController, parseSyncKeyString } from './js/sync.js?v=127';
+import { createAccountController } from './js/auth.js?v=127';
+import { renderQrToCanvas } from './js/qr.js?v=127';
+import { createGuideController } from './js/guide.js?v=127';
 import {
   ensurePastorFlockRoom,
   syncPastorFlockRoomToAllAcolytes,
@@ -30,14 +30,14 @@ import {
   publishPastorAnnouncement,
   toggleFlockPostAmen,
   deleteFlockPostAsPastor
-} from './js/flock-board.js?v=126';
+} from './js/flock-board.js?v=127';
 import {
   getDailyGreeting,
   getPastorGreeting,
   getConfessionNudge,
   getCalendarEncourage,
   getActionToast
-} from './js/voice.js?v=126';
+} from './js/voice.js?v=127';
 
 (() => {
   const STORAGE_KEY = 'the_boibible_v2';
@@ -435,11 +435,16 @@ import {
   }
 
   // --- Streak / Rhythm ---
+  function isDayGoalMet(key) {
+    return Boolean(state.checkins?.[key]?.checked) && getUsageSecondsForKey(key) >= getDailyUsageGoalSeconds();
+  }
+
   function computeRhythm() {
-    const goal = getDailyUsageGoalSeconds();
-    const checkedKeys = Object.keys(state.checkins || {}).filter((k) => state.checkins[k]?.checked);
-    const usageGoalKeys = Object.keys(state.usageSeconds || {}).filter((k) => Number(state.usageSeconds[k] || 0) >= goal);
-    const checkedSet = new Set([...checkedKeys, ...usageGoalKeys]);
+    const allKeys = new Set([
+      ...Object.keys(state.checkins || {}),
+      ...Object.keys(state.usageSeconds || {})
+    ]);
+    const checkedSet = new Set(Array.from(allKeys).filter((k) => isDayGoalMet(k)));
     const total = checkedSet.size;
 
     const today = new Date();
@@ -2523,6 +2528,7 @@ import {
     saveState();
     renderToday();
     renderJournal();
+    updateCalendarGoalDot();
     schedulePastorSync();
   }
 
@@ -4029,17 +4035,16 @@ import {
   }
 
   function getUsageStreak() {
-    const goal = getDailyUsageGoalSeconds();
     const today = new Date();
     let streak = 0;
     const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 
     // If today hasn't hit the goal yet, check whether yesterday continues an active streak
-    if (getUsageSecondsForKey(getTodayKey(cursor)) < goal) {
+    if (!isDayGoalMet(getTodayKey(cursor))) {
       cursor.setDate(cursor.getDate() - 1);
     }
 
-    while (getUsageSecondsForKey(getTodayKey(cursor)) >= goal) {
+    while (isDayGoalMet(getTodayKey(cursor))) {
       streak++;
       cursor.setDate(cursor.getDate() - 1);
     }
@@ -4050,7 +4055,7 @@ import {
     const dot = document.getElementById('calendar-goal-dot');
     if (!dot) return;
     const todayKey = getTodayKey();
-    const reached = getUsageSecondsForKey(todayKey) >= getDailyUsageGoalSeconds();
+    const reached = isDayGoalMet(todayKey);
     const alreadySeen = state.settings?.lastCalendarSeenGoalKey === todayKey;
     dot.hidden = !reached || alreadySeen;
   }
@@ -4066,8 +4071,9 @@ import {
     const goal = getDailyUsageGoalSeconds();
     const goalMins = Math.round(goal / 60);
     const todaySec = getUsageSecondsForKey(todayKey);
+    const prayedToday = Boolean(state.checkins?.[todayKey]?.checked);
     const pct = Math.min(100, Math.round((todaySec / goal) * 100));
-    const reached = todaySec >= goal;
+    const reached = todaySec >= goal && prayedToday;
 
     const card = document.getElementById('calendar-today-card');
     const timeEl = document.getElementById('calendar-today-time');
@@ -4078,20 +4084,26 @@ import {
     card.classList.toggle('is-goal', reached);
     timeEl.textContent = reached
       ? `${formatUsageDuration(todaySec)} · Goal met`
+      : todaySec >= goal
+      ? `${formatUsageDuration(todaySec)} · Prayer needed`
       : `${formatUsageDuration(todaySec)} / ${goalMins}m`;
     fillEl.style.width = `${pct}%`;
 
     const streak = getUsageStreak();
     const remaining = Math.max(0, goal - todaySec);
-    msgEl.textContent = getCalendarEncourage({
-      dayNumber: getLocalDayNumber(),
-      streak,
-      goalMet: reached,
-      goalMins,
-      todaySec,
-      remStr: formatUsageDuration(remaining),
-      name: getDisplayUserName()
-    });
+    if (!reached && todaySec >= goal && !prayedToday) {
+      msgEl.textContent = `You've hit ${goalMins}m today — mark a prayer read or finish Service to lock in the day.`;
+    } else {
+      msgEl.textContent = getCalendarEncourage({
+        dayNumber: getLocalDayNumber(),
+        streak,
+        goalMet: reached,
+        goalMins,
+        todaySec,
+        remStr: formatUsageDuration(remaining),
+        name: getDisplayUserName()
+      });
+    }
   }
 
   function updateSelectedDayTimeText() {
@@ -4100,14 +4112,17 @@ import {
     const goal = getDailyUsageGoalSeconds();
     const goalMins = Math.round(goal / 60);
     const sec = getUsageSecondsForKey(selectedCalendarKey);
+    const prayed = Boolean(state.checkins?.[selectedCalendarKey]?.checked);
     const label = formatKeyDate(selectedCalendarKey);
 
-    if (sec >= goal) {
-      detailEl.textContent = `${label} · ${formatUsageDuration(sec)} · ${goalMins}m goal met`;
-    } else if (sec > 0) {
-      detailEl.textContent = `${label} · ${formatUsageDuration(sec)} (${formatUsageDuration(goal - sec)} to ${goalMins}m)`;
+    if (sec >= goal && prayed) {
+      detailEl.textContent = `${label} · ${formatUsageDuration(sec)} · Goal met`;
+    } else if (sec >= goal && !prayed) {
+      detailEl.textContent = `${label} · ${formatUsageDuration(sec)} · Prayer not marked`;
+    } else if (sec > 0 || prayed) {
+      detailEl.textContent = `${label} · ${formatUsageDuration(sec)}${prayed ? ' · Prayed' : ''} (${formatUsageDuration(Math.max(0, goal - sec))} to ${goalMins}m)`;
     } else {
-      detailEl.textContent = `${label} · No time logged`;
+      detailEl.textContent = `${label} · No devotion logged`;
     }
   }
 
@@ -4165,10 +4180,11 @@ import {
       const d = String(day).padStart(2, '0');
       const key = `${y}-${m}-${d}`;
       const sec = getUsageSecondsForKey(key);
+      const prayed = Boolean(state.checkins?.[key]?.checked);
       const isFuture = key > todayKey;
       const isToday = key === todayKey;
-      const isGoal = !isFuture && sec >= goal;
-      const isPartial = !isFuture && sec > 0 && sec < goal;
+      const isGoal = !isFuture && sec >= goal && prayed;
+      const isPartial = !isFuture && !isGoal && (sec > 0 || prayed);
 
       if (isGoal) daysMetInMonth++;
 
@@ -4208,11 +4224,11 @@ import {
     document.getElementById('calendar-streak-count').textContent =
       streak === 1 ? '1 day' : `${streak} days`;
     const streakLabel = document.getElementById('calendar-streak-label');
-    if (streakLabel) streakLabel.textContent = `${goalMins}m+ usage streak`;
+    if (streakLabel) streakLabel.textContent = `${goalMins}m+ & Prayer streak`;
     const legUnder = document.getElementById('calendar-legend-under');
     const legOver = document.getElementById('calendar-legend-over');
-    if (legUnder) legUnder.textContent = `< ${goalMins}m`;
-    if (legOver) legOver.textContent = `${goalMins}m+`;
+    if (legUnder) legUnder.textContent = 'Partial';
+    if (legOver) legOver.textContent = `${goalMins}m+ & Prayer`;
 
     renderSelectedDayDetail();
   }
@@ -4225,7 +4241,7 @@ import {
     selectedCalendarKey = todayKey;
 
     if (
-      getUsageSecondsForKey(todayKey) >= getDailyUsageGoalSeconds() &&
+      isDayGoalMet(todayKey) &&
       state.settings.lastCalendarSeenGoalKey !== todayKey
     ) {
       state.settings.lastCalendarSeenGoalKey = todayKey;
@@ -4289,11 +4305,13 @@ import {
       saveState();
       updateCalendarGoalDot();
       renderRhythmStrip();
-      showToast(getActionToast('goal', {
-        name: getDisplayUserName(),
-        streak: getUsageStreak(),
-        goalMins: Math.round(goal / 60)
-      }));
+      if (Boolean(state.checkins?.[todayKey]?.checked)) {
+        showToast(getActionToast('goal', {
+          name: getDisplayUserName(),
+          streak: getUsageStreak(),
+          goalMins: Math.round(goal / 60)
+        }));
+      }
       schedulePastorSync();
     } else if (forceSave || unsavedUsageSec >= 10) {
       unsavedUsageSec = 0;
@@ -4327,12 +4345,11 @@ import {
   function getMonthUsageMetCount(date = new Date()) {
     const y = date.getFullYear();
     const m = date.getMonth();
-    const goal = getDailyUsageGoalSeconds();
     const daysInMonth = new Date(y, m + 1, 0).getDate();
     let count = 0;
     for (let d = 1; d <= daysInMonth; d++) {
       const key = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      if (getUsageSecondsForKey(key) >= goal) count++;
+      if (isDayGoalMet(key)) count++;
     }
     return { count, daysInMonth };
   }
@@ -4408,14 +4425,15 @@ import {
       const sec = isFuture ? 0 : getUsageSecondsForKey(k);
       const dayBreakdown = isFuture ? { entry: {}, prayersRead: [] } : getDayDevotionBreakdown(k);
       const dayVerse = isFuture ? { totalReps: 0, versesCompleted: 0 } : getDayVerseStats(k);
+      const dayPrayed = Boolean(dayBreakdown.entry.checked);
       weekUsage.push({
         key: k,
         label: dt.toLocaleDateString(undefined, { weekday: 'narrow' }),
         isFuture,
         isToday: k === todayKey,
-        state: isFuture ? 'future' : (sec >= goalSec ? 'goal' : (sec > 0 ? 'partial' : 'none')),
+        state: isFuture ? 'future' : (sec >= goalSec && dayPrayed ? 'goal' : (sec > 0 || dayPrayed ? 'partial' : 'none')),
         usageSec: sec,
-        prayed: Boolean(dayBreakdown.entry.checked),
+        prayed: dayPrayed,
         prayersRead: filterPrayersReadForPastor(dayBreakdown.entry, dayBreakdown.prayersRead, link),
         servicesCompleted: Number(dayBreakdown.entry.servicesCompleted) || 0,
         verseReps: dayVerse.totalReps,
@@ -5984,7 +6002,7 @@ import {
       } else {
         const s = entry.status;
         syncText = `Synced ${formatRelativeTime(entry.updatedAt)}`;
-        const goalMet = (s.usageTodaySec || 0) >= (s.usageGoalSec || 300);
+        const goalMet = (s.usageTodaySec || 0) >= (s.usageGoalSec || 300) && Boolean(s.prayedToday);
         const verseMet = (s.verseReps || 0) >= (s.verseTarget || 5);
         const calText = goalMet
           ? `5m+ Today (${s.usageStreak || 0}d strk)`
@@ -6267,11 +6285,14 @@ import {
     const sec = Number(d?.usageSec || 0);
     const goalMins = Math.round(goal / 60);
 
-    detailEl.textContent = sec >= goal
-      ? `${formatKeyDate(key)} — ${formatUsageDuration(sec)} (${goalMins}m+ goal met)`
-      : sec > 0
-      ? `${formatKeyDate(key)} — ${formatUsageDuration(sec)}`
-      : `${formatKeyDate(key)} — No devotion time logged`;
+    const prayedDay = Boolean(d?.prayed);
+    detailEl.textContent = sec >= goal && prayedDay
+      ? `${formatKeyDate(key)} — ${formatUsageDuration(sec)} (${goalMins}m+ & Prayer goal met)`
+      : sec >= goal
+      ? `${formatKeyDate(key)} — ${formatUsageDuration(sec)} (Prayer not marked)`
+      : sec > 0 || prayedDay
+      ? `${formatKeyDate(key)} — ${formatUsageDuration(sec)}${prayedDay ? ' · Prayed' : ''}`
+      : `${formatKeyDate(key)} — No devotion logged`;
 
     const prayers = Array.isArray(d?.prayersRead) ? d.prayersRead : [];
     const services = Number(d?.servicesCompleted || 0);
@@ -6379,10 +6400,11 @@ import {
       const key = `${y}-${m}-${dd}`;
       const d = dayMap.get(key) || null;
       const sec = Number(d?.usageSec || 0);
-      const hasActivity = Boolean(d?.prayed || d?.verseReps > 0 || d?.servicesCompleted > 0 || confByDay.has(key));
+      const prayedDay = Boolean(d?.prayed);
+      const hasActivity = Boolean(prayedDay || d?.verseReps > 0 || d?.servicesCompleted > 0 || confByDay.has(key));
       const isFuture = key > todayKey;
       const isToday = key === todayKey;
-      const isGoal = !isFuture && sec >= goal;
+      const isGoal = !isFuture && sec >= goal && prayedDay;
       const isPartial = !isFuture && !isGoal && (sec > 0 || hasActivity);
 
       if (isGoal) daysMetInMonth++;
@@ -6417,11 +6439,11 @@ import {
     const streak = Number(s.usageStreak || 0);
     document.getElementById('flock-cal-streak-count').textContent = streak === 1 ? '1 day' : `${streak} days`;
     const streakLabel = document.getElementById('flock-cal-streak-label');
-    if (streakLabel) streakLabel.textContent = `${goalMins}m+ usage streak`;
+    if (streakLabel) streakLabel.textContent = `${goalMins}m+ & Prayer streak`;
     const legUnder = document.getElementById('flock-cal-legend-under');
     const legOver = document.getElementById('flock-cal-legend-over');
-    if (legUnder) legUnder.textContent = `< ${goalMins}m`;
-    if (legOver) legOver.textContent = `${goalMins}m+`;
+    if (legUnder) legUnder.textContent = 'Partial';
+    if (legOver) legOver.textContent = `${goalMins}m+ & Prayer`;
 
     renderFlockCalSelectedDay(s, dayMap, confByDay);
   }
